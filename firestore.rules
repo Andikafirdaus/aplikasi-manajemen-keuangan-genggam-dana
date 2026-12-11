@@ -1,0 +1,113 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isGoogleUser() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider
+          == 'google.com';
+    }
+
+    function isActiveAccount() {
+      let account = get(
+        /databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)
+      ).data;
+
+      return account.enabled == true
+        && account.role in ['admin', 'user'];
+    }
+
+    function owns(uid) {
+      return isGoogleUser()
+        && request.auth.uid == uid
+        && isActiveAccount();
+    }
+
+    function validProfile() {
+      let d = request.resource.data;
+
+      return d.keys().hasOnly([
+        'displayName',
+        'currency',
+        'onboardingCompleted',
+        'createdAt'
+      ])
+      && d.displayName is string
+      && d.displayName.size() > 0
+      && d.displayName.size() <= 60
+      && d.currency == 'IDR'
+      && d.onboardingCompleted == true
+      && d.createdAt == request.time;
+    }
+
+    function validWallet(walletId) {
+      let d = request.resource.data;
+
+      return d.keys().hasOnly([
+        'providerId',
+        'type',
+        'openingBalance',
+        'active',
+        'createdAt'
+      ])
+      && d.providerId == walletId
+      && d.openingBalance is int
+      && d.openingBalance >= 0
+      && d.active == true
+      && d.createdAt == request.time
+      && (
+        (walletId == 'cash' && d.type == 'cash')
+        ||
+        (walletId in [
+          'bri', 'bca', 'bni', 'mandiri',
+          'seabank', 'bank_jago'
+        ] && d.type == 'bank')
+        ||
+        (walletId in [
+          'dana', 'gopay', 'ovo', 'shopeepay', 'linkaja'
+        ] && d.type == 'ewallet')
+      );
+    }
+
+    match /allowed_accounts/{email} {
+      allow get: if isGoogleUser()
+        && request.auth.token.email == email;
+
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if owns(uid);
+
+      allow create: if owns(uid)
+        && validProfile()
+        && existsAfter(
+          /databases/$(database)/documents/users/$(uid)/wallets/cash
+        );
+
+      allow list, update, delete: if false;
+
+      match /wallets/{walletId} {
+        allow get, list: if owns(uid);
+
+        allow create: if owns(uid)
+          && !exists(
+            /databases/$(database)/documents/users/$(uid)
+          )
+          && getAfter(
+            /databases/$(database)/documents/users/$(uid)
+          ).data.onboardingCompleted == true
+          && validWallet(walletId);
+
+        allow update, delete: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

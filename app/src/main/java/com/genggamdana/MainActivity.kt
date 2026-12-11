@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import com.genggamdana.data.auth.DefaultAuthRepository
 import com.genggamdana.data.auth.FirebaseAuthBackend
 import com.genggamdana.data.auth.GoogleSignInClient
+import com.genggamdana.data.onboarding.FirestoreOnboardingRepository
 import com.genggamdana.ui.auth.AuthRoot
 import com.genggamdana.ui.auth.AuthViewModel
 import com.google.firebase.auth.FirebaseAuth
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
         )
         val authViewModel = ViewModelProvider(this, AuthViewModel.Factory(repository))[AuthViewModel::class.java]
 
+        val onboardingRepository = FirestoreOnboardingRepository(FirebaseFirestore.getInstance())
         setContent {
             val state by authViewModel.state.collectAsStateWithLifecycle()
             GenggamDanaTheme {
@@ -39,7 +41,8 @@ class MainActivity : ComponentActivity() {
                     onGoogleSignIn = {
                         authViewModel.signIn { googleSignIn.getIdToken(this@MainActivity) }
                     },
-                    onSignOut = authViewModel::signOut
+                    onSignOut = authViewModel::signOut,
+                    onboardingRepository = onboardingRepository
                 )
             }
         }

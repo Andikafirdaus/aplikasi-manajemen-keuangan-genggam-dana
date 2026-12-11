@@ -9,24 +9,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import com.genggamdana.data.onboarding.OnboardingRepository
+import com.genggamdana.ui.onboarding.OnboardingGate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.genggamdana.R
 import com.genggamdana.data.auth.AuthError
-import com.genggamdana.ui.GenggamDanaApp
 import com.genggamdana.ui.screens.login.LoginScreen
 import com.genggamdana.ui.theme.DanaSpacing
 
 @Composable
-fun AuthRoot(state: AuthUiState, onGoogleSignIn: () -> Unit, onSignOut: () -> Unit) {
+fun AuthRoot(state: AuthUiState, onGoogleSignIn: () -> Unit, onSignOut: () -> Unit,
+    onboardingRepository: OnboardingRepository) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
-            is AuthUiState.Authorized -> GenggamDanaApp(
-                isAuthenticated = true,
-                onSignOut = onSignOut
-            )
+            is AuthUiState.Authorized -> key(state.session.uid) {
+                OnboardingGate(state.session.uid, onboardingRepository, onSignOut)
+            }
             AuthUiState.CheckingSession, AuthUiState.SigningOut -> Box(
                 modifier = Modifier.fillMaxSize().safeDrawingPadding(),
                 contentAlignment = Alignment.Center

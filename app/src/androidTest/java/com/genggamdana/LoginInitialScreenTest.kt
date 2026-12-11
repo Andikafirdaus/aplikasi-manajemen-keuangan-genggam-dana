@@ -18,7 +18,8 @@ class LoginInitialScreenTest {
         // Deterministic signed-out state; never read a real Google/Firebase session in tests.
         composeRule.setContent {
             GenggamDanaTheme {
-                AuthRoot(AuthUiState.SignedOut(), onGoogleSignIn = {}, onSignOut = {})
+                AuthRoot(AuthUiState.SignedOut(), onGoogleSignIn = {}, onSignOut = {},
+                    onboardingRepository = FakeOnboardingRepository())
             }
         }
         composeRule.onNodeWithTag("login_title").assertIsDisplayed()

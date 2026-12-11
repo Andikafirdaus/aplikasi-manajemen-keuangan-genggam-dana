@@ -56,7 +56,8 @@ class AuthFlowTest {
                             "fake-test-token"
                         }
                     },
-                    onSignOut = vm::signOut
+                    onSignOut = vm::signOut,
+                    onboardingRepository = androidx.compose.runtime.remember { FakeOnboardingRepository() }
                 )
             }
         }
