@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">Genggam Dana</string>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_transactions">Transaksi</string>
+    <string name="nav_add">Tambah</string>
+    <string name="nav_statistics">Statistik</string>
+    <string name="nav_profile">Profil</string>
+    <string name="foundation_description">Fondasi antarmuka siap. Fitur halaman ini akan dibangun pada tahap berikutnya.</string>
 </resources>
