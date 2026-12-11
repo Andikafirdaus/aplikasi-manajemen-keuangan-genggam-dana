@@ -15,3 +15,6 @@
 local.properties
 
 .idea/
+
+# Firebase configuration is supplied locally; never commit it.
+/app/google-services.json

@@ -1,12 +1,20 @@
 package com.genggamdana
 
 import android.os.Bundle
-import android.widget.Toast
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import com.genggamdana.data.auth.DefaultAuthRepository
+import com.genggamdana.data.auth.FirebaseAuthBackend
+import com.genggamdana.data.auth.GoogleSignInClient
+import com.genggamdana.ui.auth.AuthRoot
+import com.genggamdana.ui.auth.AuthViewModel
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.genggamdana.ui.GenggamDanaApp
 import com.genggamdana.ui.theme.GenggamDanaTheme
@@ -16,20 +24,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        val googleSignIn = GoogleSignInClient(applicationContext)
+        val repository = DefaultAuthRepository(
+            FirebaseAuthBackend(FirebaseAuth.getInstance(), FirebaseFirestore.getInstance()),
+            googleSignIn::clearCredentialState
+        )
+        val authViewModel = ViewModelProvider(this, AuthViewModel.Factory(repository))[AuthViewModel::class.java]
+
         setContent {
-            val context = LocalContext.current
+            val state by authViewModel.state.collectAsStateWithLifecycle()
             GenggamDanaTheme {
-                GenggamDanaApp(
+                AuthRoot(
+                    state = state,
                     onGoogleSignIn = {
-                        // Firebase/Google sign-in is not configured yet, so the
-                        // callback only informs the user that authentication is
-                        // unavailable. No login success is simulated.
-                        Toast.makeText(
-                            context,
-                            R.string.login_auth_unavailable,
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                        authViewModel.signIn { googleSignIn.getIdToken(this@MainActivity) }
+                    },
+                    onSignOut = authViewModel::signOut
                 )
             }
         }

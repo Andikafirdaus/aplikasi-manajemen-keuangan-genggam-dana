@@ -15,13 +15,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.genggamdana.R
 import com.genggamdana.ui.components.DanaCard
+import com.genggamdana.ui.components.DanaPrimaryButton
 import com.genggamdana.ui.navigation.MainDestination
 import com.genggamdana.ui.theme.DanaSpacing
 
 @Composable
 fun FoundationScreen(
     destination: MainDestination,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSignOut: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -39,6 +41,13 @@ fun FoundationScreen(
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.testTag("screen_title")
         )
+        if (destination == MainDestination.Profile) {
+            DanaPrimaryButton(
+                text = stringResource(R.string.auth_logout),
+                onClick = onSignOut,
+                modifier = Modifier.fillMaxWidth().testTag("logout_button")
+            )
+        }
         DanaCard(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = stringResource(R.string.app_name),

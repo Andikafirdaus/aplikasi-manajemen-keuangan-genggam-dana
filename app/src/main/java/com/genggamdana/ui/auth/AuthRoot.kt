@@ -1,0 +1,63 @@
+package com.genggamdana.ui.auth
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import com.genggamdana.R
+import com.genggamdana.data.auth.AuthError
+import com.genggamdana.ui.GenggamDanaApp
+import com.genggamdana.ui.screens.login.LoginScreen
+import com.genggamdana.ui.theme.DanaSpacing
+
+@Composable
+fun AuthRoot(state: AuthUiState, onGoogleSignIn: () -> Unit, onSignOut: () -> Unit) {
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        when (state) {
+            is AuthUiState.Authorized -> GenggamDanaApp(
+                isAuthenticated = true,
+                onSignOut = onSignOut
+            )
+            AuthUiState.CheckingSession, AuthUiState.SigningOut -> Box(
+                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(modifier = Modifier.testTag("auth_progress"))
+            }
+            else -> Box(modifier = Modifier.fillMaxSize()) {
+                LoginScreen(
+                    onGoogleSignIn = onGoogleSignIn,
+                    isLoading = state == AuthUiState.SigningIn
+                )
+                val error = (state as? AuthUiState.SignedOut)?.error
+                if (error != null) {
+                    Text(
+                        text = stringResource(error.messageRes()),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .safeDrawingPadding().padding(DanaSpacing.ExtraLarge)
+                            .testTag("auth_message")
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun AuthError.messageRes(): Int = when (this) {
+    AuthError.AccessDenied -> R.string.auth_access_denied
+    AuthError.Network -> R.string.auth_network_error
+    AuthError.Cancelled -> R.string.auth_cancelled
+    AuthError.SignInFailed -> R.string.auth_sign_in_failed
+    AuthError.SignOutFailed -> R.string.auth_sign_out_failed
+}

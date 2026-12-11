@@ -22,12 +22,10 @@ import com.genggamdana.ui.screens.login.LoginScreen
 fun GenggamDanaApp(
     modifier: Modifier = Modifier,
     onGoogleSignIn: () -> Unit = {},
-    isAuthenticated: Boolean = false
+    isAuthenticated: Boolean = false,
+    onSignOut: () -> Unit = {}
 ) {
-    // Authentication is not integrated yet, so the login screen (without the
-    // navigation bar) is always shown first and there is no simulated success
-    // path. Once a real session exists, [isAuthenticated] will be supplied by
-    // the authentication layer and the shell below will be reached.
+    // AuthRoot only opens this shell after server-side account authorization.
     if (!isAuthenticated) {
         LoginScreen(
             onGoogleSignIn = onGoogleSignIn,
@@ -57,7 +55,8 @@ fun GenggamDanaApp(
     ) { innerPadding ->
         FoundationScreen(
             destination = selectedDestination,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(innerPadding),
+            onSignOut = onSignOut
         )
     }
 }

@@ -8,6 +8,11 @@
     <string name="foundation_description">Fondasi antarmuka siap. Fitur halaman ini akan dibangun pada tahap berikutnya.</string>
     <string name="login_subtitle">Kelola keuanganmu dengan lebih mudah.</string>
     <string name="login_google_button">Masuk dengan Google</string>
-    <string name="login_auth_unavailable">Autentikasi Google belum tersedia. Silakan coba lagi nanti.</string>
+    <string name="auth_access_denied">Akun ini tidak memiliki akses.</string>
+    <string name="auth_network_error">Tidak dapat menghubungi server. Periksa koneksi internet dan coba lagi.</string>
+    <string name="auth_cancelled">Login dibatalkan.</string>
+    <string name="auth_sign_in_failed">Login gagal. Silakan coba lagi.</string>
+    <string name="auth_sign_out_failed">Sesi aplikasi telah ditutup, tetapi status penyedia akun gagal dibersihkan. Silakan coba login kembali.</string>
+    <string name="auth_logout">Keluar</string>
     <string name="login_logo_description">Logo Genggam Dana</string>
 </resources>
