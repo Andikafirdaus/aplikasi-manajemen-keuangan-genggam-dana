@@ -3,7 +3,6 @@ package com.genggamdana.ui.onboarding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -11,7 +10,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.genggamdana.R
@@ -101,16 +99,7 @@ private fun StepContent(state: OnboardingUiState, onName: (String) -> Unit,
         2 -> ProviderSelection(state.draft, onToggle)
         3 -> state.draft.wallets.forEach { provider ->
             val input = state.draft.balances[provider.id].orEmpty()
-            OutlinedTextField(
-                value = input, onValueChange = { onBalance(provider.id, it) },
-                label = { Text(provider.name) }, prefix = { Text("Rp ") },
-                supportingText = { Text(OnboardingValidation.parseBalance(input)?.let(::rupiah)
-                    ?: stringResource(R.string.onboarding_balance_hint)) },
-                isError = OnboardingValidation.parseBalance(input) == null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true, enabled = !state.saving,
-                modifier = Modifier.fillMaxWidth().testTag("balance_" + provider.id)
-            )
+            OpeningBalanceField(provider, input, enabled = !state.saving, onBalance = onBalance)
         }
         4 -> Confirmation(state.draft)
     }
