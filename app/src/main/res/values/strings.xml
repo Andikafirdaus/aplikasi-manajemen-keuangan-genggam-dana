@@ -6,4 +6,8 @@
     <string name="nav_statistics">Statistik</string>
     <string name="nav_profile">Profil</string>
     <string name="foundation_description">Fondasi antarmuka siap. Fitur halaman ini akan dibangun pada tahap berikutnya.</string>
+    <string name="login_subtitle">Kelola keuanganmu dengan lebih mudah.</string>
+    <string name="login_google_button">Masuk dengan Google</string>
+    <string name="login_auth_unavailable">Autentikasi Google belum tersedia. Silakan coba lagi nanti.</string>
+    <string name="login_logo_description">Logo Genggam Dana</string>
 </resources>

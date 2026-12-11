@@ -1,17 +1,36 @@
 package com.genggamdana
 
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import com.genggamdana.ui.GenggamDanaApp
 import com.genggamdana.ui.navigation.MainDestination
+import com.genggamdana.ui.theme.GenggamDanaTheme
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
 class NavigationFoundationTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val composeRule = createComposeRule()
+
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        composeRule.setContent {
+            context = LocalContext.current
+            // The authenticated shell is rendered directly here; the login
+            // gate that guards it is covered by the login screen tests.
+            GenggamDanaTheme {
+                GenggamDanaApp(isAuthenticated = true)
+            }
+        }
+    }
 
     @Test
     fun selectingTabsUpdatesSelectionAndScreenTitle() {
@@ -22,7 +41,7 @@ class NavigationFoundationTest {
                 .performClick()
                 .assertIsSelected()
             composeRule.onNodeWithTag("screen_title")
-                .assertTextEquals(composeRule.activity.getString(destination.labelRes))
+                .assertTextEquals(context.getString(destination.labelRes))
         }
     }
 }

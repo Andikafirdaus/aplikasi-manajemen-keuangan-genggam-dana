@@ -16,9 +16,26 @@ import androidx.compose.ui.Modifier
 import com.genggamdana.ui.components.FloatingPillNavigationBar
 import com.genggamdana.ui.navigation.MainDestination
 import com.genggamdana.ui.screens.FoundationScreen
+import com.genggamdana.ui.screens.login.LoginScreen
 
 @Composable
-fun GenggamDanaApp(modifier: Modifier = Modifier) {
+fun GenggamDanaApp(
+    modifier: Modifier = Modifier,
+    onGoogleSignIn: () -> Unit = {},
+    isAuthenticated: Boolean = false
+) {
+    // Authentication is not integrated yet, so the login screen (without the
+    // navigation bar) is always shown first and there is no simulated success
+    // path. Once a real session exists, [isAuthenticated] will be supplied by
+    // the authentication layer and the shell below will be reached.
+    if (!isAuthenticated) {
+        LoginScreen(
+            onGoogleSignIn = onGoogleSignIn,
+            modifier = modifier.fillMaxSize()
+        )
+        return
+    }
+
     var selectedName by rememberSaveable { mutableStateOf(MainDestination.Home.name) }
     val selectedDestination = MainDestination.valueOf(selectedName)
 
