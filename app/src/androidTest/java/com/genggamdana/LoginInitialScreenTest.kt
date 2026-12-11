@@ -14,5 +14,8 @@ class LoginInitialScreenTest {
     fun appStartsOnLoginWithoutNavigationBar() {
         composeRule.onNodeWithTag("login_title").assertIsDisplayed()
         composeRule.onNodeWithTag("login_google_button").assertIsDisplayed()
+        // assertDoesNotExist() is a member of SemanticsNodeInteraction, so it
+        // needs no separate extension import.
+        composeRule.onNodeWithTag("nav_Home").assertDoesNotExist()
     }
 }

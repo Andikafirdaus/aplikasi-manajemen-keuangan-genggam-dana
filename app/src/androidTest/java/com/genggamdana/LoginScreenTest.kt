@@ -2,6 +2,7 @@ package com.genggamdana
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -10,7 +11,6 @@ import androidx.compose.ui.test.performClick
 import com.genggamdana.ui.screens.login.LoginScreen
 import com.genggamdana.ui.theme.GenggamDanaTheme
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
@@ -20,17 +20,14 @@ class LoginScreenTest {
 
     private var googleSignInClicks = 0
 
-    @Before
-    fun setUp() {
+    @Test
+    fun loginShowsTitleSubtitleAndGoogleButton() {
         composeRule.setContent {
             GenggamDanaTheme {
                 LoginScreen(onGoogleSignIn = { googleSignInClicks++ })
             }
         }
-    }
 
-    @Test
-    fun loginShowsTitleSubtitleAndGoogleButton() {
         composeRule.onNodeWithTag("login_logo").assertIsDisplayed()
         composeRule.onNodeWithTag("login_title")
             .assertIsDisplayed()
@@ -45,6 +42,12 @@ class LoginScreenTest {
 
     @Test
     fun googleButtonInvokesCallback() {
+        composeRule.setContent {
+            GenggamDanaTheme {
+                LoginScreen(onGoogleSignIn = { googleSignInClicks++ })
+            }
+        }
+
         composeRule.onNodeWithTag("login_google_button").performClick()
 
         composeRule.runOnIdle {
@@ -56,12 +59,20 @@ class LoginScreenTest {
     fun loginShowsLoadingStateWhenRequested() {
         composeRule.setContent {
             GenggamDanaTheme {
-                LoginScreen(onGoogleSignIn = {}, isLoading = true)
+                LoginScreen(
+                    onGoogleSignIn = { googleSignInClicks++ },
+                    isLoading = true
+                )
             }
         }
 
         composeRule.onNodeWithTag("login_google_button")
             .assertIsDisplayed()
+            .assertIsNotEnabled()
             .assertTextEquals("Masuk dengan Google")
+
+        composeRule.runOnIdle {
+            assertEquals(0, googleSignInClicks)
+        }
     }
 }
