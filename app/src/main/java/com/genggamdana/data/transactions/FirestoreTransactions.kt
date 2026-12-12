@@ -31,6 +31,13 @@ class FirestoreTransactions(private val firestore: FirebaseFirestore, private va
             check(auth.currentUser?.uid == original.ownerUid)
             val existing = transaction.get(reference)
             val wallet = replacement?.let { transaction.get(profile.collection("wallets").document(it.walletId)) }
+            val category = replacement?.takeIf { it.categoryId.startsWith("custom_") }?.let {
+                transaction.get(profile.collection("categories").document(it.categoryId))
+            }
+            if (replacement != null && category != null) {
+                check(category.exists() && category.getString("type") == replacement.type)
+                check(category.getBoolean("archived") == false || replacement.categoryId == original.categoryId)
+            }
             if (!existing.exists()) {
                 if (replacement != null) throw TransactionConflict()
             } else {
@@ -66,9 +73,11 @@ class FirestoreTransactions(private val firestore: FirebaseFirestore, private va
             check(auth.currentUser?.uid == item.ownerUid)
             val existing = transaction.get(reference)
             val wallet = transaction.get(walletReference)
+            val category = if (item.categoryId.startsWith("custom_")) transaction.get(profile.collection("categories").document(item.categoryId)) else null
             if (existing.exists()) {
                 if (existing.toManualTransaction(item.ownerUid) != item) throw TransactionConflict()
             } else {
+                if (category != null) check(category.exists() && category.getString("type") == item.type && category.getBoolean("archived") == false)
                 check(wallet.exists() && wallet.getBoolean("active") == true && wallet.getString("providerId") == item.walletId)
                 transaction.set(reference, mapOf(
                     "type" to item.type, "walletId" to item.walletId, "amount" to item.amount,

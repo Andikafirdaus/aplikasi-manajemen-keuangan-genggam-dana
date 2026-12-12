@@ -23,7 +23,8 @@ import com.genggamdana.ui.theme.DanaSpacing
 fun FoundationScreen(
     destination: MainDestination,
     modifier: Modifier = Modifier,
-    onSignOut: () -> Unit = {}
+    onSignOut: () -> Unit = {},
+    onManageCategories: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -42,6 +43,8 @@ fun FoundationScreen(
             modifier = Modifier.testTag("screen_title")
         )
         if (destination == MainDestination.Profile) {
+            DanaPrimaryButton(text = stringResource(R.string.categories_manage), onClick = onManageCategories,
+                modifier = Modifier.fillMaxWidth())
             DanaPrimaryButton(
                 text = stringResource(R.string.auth_logout),
                 onClick = onSignOut,

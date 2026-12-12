@@ -90,8 +90,37 @@ service cloud.firestore {
 
       allow list, update, delete: if false;
 
+      match /categories/{categoryId} {
+        function validCategory() {
+          let d = request.resource.data;
+          return categoryId.matches('custom_[A-Za-z0-9_-]{1,100}')
+            && d.keys().hasAll(['name', 'type', 'archived', 'createdAt'])
+            && d.keys().hasOnly(['name', 'type', 'archived', 'createdAt'])
+            && d.name is string && d.name.size() >= 1 && d.name.size() <= 40
+            && d.name.matches('^\\S([\\s\\S]*\\S)?$')
+            && d.type in ['income', 'expense'] && d.archived is bool
+            && d.createdAt is timestamp;
+        }
+        allow get, list: if owns(uid);
+        allow create: if owns(uid) && validCategory()
+          && request.resource.data.archived == false && request.resource.data.createdAt == request.time;
+        allow update: if owns(uid) && validCategory()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'archived'])
+          && request.resource.data.type == resource.data.type
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if false;
+      }
+
       match /transactions/{transactionId} {
-        function validTransaction() {
+        function validCategory(allowArchived) {
+          let d = request.resource.data;
+          return (d.type == 'income' && d.categoryId in ['salary', 'bonus', 'gift', 'other_income'])
+            || (d.type == 'expense' && d.categoryId in ['food', 'transport', 'shopping', 'bills', 'health', 'other_expense'])
+            || (d.categoryId.matches('custom_[A-Za-z0-9_-]{1,100}')
+              && get(/databases/$(database)/documents/users/$(uid)/categories/$(d.categoryId)).data.type == d.type
+              && (get(/databases/$(database)/documents/users/$(uid)/categories/$(d.categoryId)).data.archived == false || allowArchived));
+        }
+        function validTransaction(allowArchived) {
           let d = request.resource.data;
           let wallet = get(/databases/$(database)/documents/users/$(uid)/wallets/$(d.walletId));
           return d.keys().hasAll(['type', 'walletId', 'amount', 'categoryId', 'occurredAt', 'note', 'createdAt'])
@@ -103,16 +132,15 @@ service cloud.firestore {
             && wallet.data.providerId == d.walletId
             && d.amount is int && d.amount > 0
             && d.categoryId is string
-            && ((d.type == 'income' && d.categoryId in ['salary', 'bonus', 'gift', 'other_income'])
-              || (d.type == 'expense' && d.categoryId in ['food', 'transport', 'shopping', 'bills', 'health', 'other_expense']))
+            && validCategory(allowArchived)
             && d.occurredAt is timestamp
             && d.note is string && d.note.size() <= 250
             && d.createdAt is timestamp;
         }
         allow get, list: if owns(uid);
-        allow create: if owns(uid) && validTransaction()
+        allow create: if owns(uid) && validTransaction(false)
           && request.resource.data.createdAt == request.time;
-        allow update: if owns(uid) && validTransaction()
+        allow update: if owns(uid) && validTransaction(request.resource.data.categoryId == resource.data.categoryId)
           && request.resource.data.type == resource.data.type
           && request.resource.data.createdAt == resource.data.createdAt;
         allow delete: if owns(uid);

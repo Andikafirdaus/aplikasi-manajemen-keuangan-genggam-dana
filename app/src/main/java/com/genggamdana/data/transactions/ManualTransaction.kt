@@ -31,7 +31,7 @@ data class ManualTransaction(
         require(ownerUid.isNotBlank() && transactionId.isNotBlank())
         require(type == "income" || type == "expense")
         require(amount > 0 && walletId.isNotBlank() && '/' !in walletId)
-        require(categoryId in TransactionCategories.forType(type))
+        require(categoryId in TransactionCategories.forType(type) || com.genggamdana.data.categories.CustomCategory.validId(categoryId))
         require(note.length <= 250)
         require(occurredAtNanos in 0..999999999)
         require(occurredAtSeconds in -62135596800L..253402300799L)

@@ -24,7 +24,8 @@ private val dateFormat = DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm 'WIB'",
 
 @Composable
 fun TransactionEntry(state: TransactionFormState, dashboard: DashboardUiState, vm: TransactionViewModel?,
-    onHistory: () -> Unit, modifier: Modifier = Modifier) {
+    onHistory: () -> Unit, modifier: Modifier = Modifier,
+    categories: com.genggamdana.ui.categories.CategoryUiState = com.genggamdana.ui.categories.CategoryUiState()) {
     val context = LocalContext.current
     val enabled = !state.busy && (state.pending == null || state.original != null)
     val cancel = {
@@ -69,6 +70,23 @@ fun TransactionEntry(state: TransactionFormState, dashboard: DashboardUiState, v
                     Text(stringResource(label), modifier = Modifier.padding(top = DanaSpacing.Medium))
                 }
             }
+            if (categories.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (categories.error != null) Text(stringResource(R.string.categories_load_error), color = MaterialTheme.colorScheme.error)
+            val customOptions = categories.items.filter { it.type == state.type && (!it.archived || it.categoryId == state.original?.categoryId) }
+            customOptions.forEach { item ->
+                Row {
+                    RadioButton(state.categoryId == item.categoryId, onClick = { vm?.edit(category = item.categoryId) }, enabled = enabled)
+                    Text(item.name + if (item.archived) " (${stringResource(R.string.categories_archived)})" else "",
+                        modifier = Modifier.padding(top = DanaSpacing.Medium))
+                }
+            }
+            val originalCategory = state.original?.categoryId
+            if (originalCategory != null && originalCategory !in TransactionCategories.forType(state.type) && customOptions.none { it.categoryId == originalCategory }) {
+                Row {
+                    RadioButton(state.categoryId == originalCategory, onClick = { vm?.edit(category = originalCategory) }, enabled = enabled)
+                    Text(stringResource(R.string.categories_unknown))
+                }
+            }
             OutlinedButton(enabled = enabled, onClick = {
                 DatePickerDialog(context, { _, year, month, day ->
                     vm?.edit(time = time.withDayOfMonth(1).withYear(year).withMonth(month + 1).withDayOfMonth(day).toInstant())
@@ -99,12 +117,13 @@ fun TransactionEntry(state: TransactionFormState, dashboard: DashboardUiState, v
 @Composable
 fun TransactionRows(items: List<ManualTransaction>, visible: Boolean = true,
     onEdit: ((ManualTransaction) -> Unit)? = null, onDelete: ((ManualTransaction) -> Unit)? = null,
-    actionsEnabled: Boolean = true) {
+    actionsEnabled: Boolean = true,
+    categories: List<com.genggamdana.data.categories.CustomCategory> = emptyList()) {
     if (items.isEmpty()) DanaCard(Modifier.fillMaxWidth()) { Text(stringResource(R.string.tx_empty)) }
     items.forEach { item ->
         DanaCard(Modifier.fillMaxWidth()) {
             val type = stringResource(if (item.type == "income") R.string.tx_income else R.string.tx_expense)
-            val category = stringResource(TransactionCategories.forType(item.type).getValue(item.categoryId))
+            val category = com.genggamdana.ui.categories.categoryName(item.type, item.categoryId, categories)
             Text(stringResource(R.string.tx_history_detail, type, category), style = MaterialTheme.typography.titleMedium)
             Text(if (visible) (if (item.type == "income") "+" else "−") + rupiah(item.amount) else "••••••",
                 style = MaterialTheme.typography.titleLarge)
@@ -128,7 +147,8 @@ fun TransactionRows(items: List<ManualTransaction>, visible: Boolean = true,
 @Composable
 fun TransactionHistory(state: DashboardUiState, onRefresh: () -> Unit, modifier: Modifier = Modifier,
     form: TransactionFormState = TransactionFormState(), vm: TransactionViewModel? = null,
-    onEdit: (ManualTransaction) -> Unit = {}) {
+    onEdit: (ManualTransaction) -> Unit = {},
+    categories: com.genggamdana.ui.categories.CategoryUiState = com.genggamdana.ui.categories.CategoryUiState()) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DanaSpacing.ScreenHorizontal),
         verticalArrangement = Arrangement.spacedBy(DanaSpacing.Large)) {
         Text(stringResource(R.string.tx_history), style = MaterialTheme.typography.headlineMedium)
@@ -141,7 +161,8 @@ fun TransactionHistory(state: DashboardUiState, onRefresh: () -> Unit, modifier:
         }
         if (state.snapshot != null) TransactionRows(state.snapshot.transactions,
             onEdit = onEdit, onDelete = { vm?.manage(it, deleting = true) },
-            actionsEnabled = vm != null && !form.busy && (!form.confirmed || form.refreshed))
+            actionsEnabled = vm != null && !form.busy && (!form.confirmed || form.refreshed), categories = categories.items)
+        if (categories.error != null) Text(stringResource(R.string.categories_load_error), color = MaterialTheme.colorScheme.error)
         OutlinedButton(onClick = onRefresh, enabled = !state.refreshing && !form.busy) { Text(stringResource(R.string.tx_refresh)) }
     }
     val target = form.original

@@ -53,8 +53,25 @@ abstract class DashboardDao {
     @Query("DELETE FROM dashboard_profiles WHERE uid = :uid")
     abstract suspend fun deleteProfile(uid: String)
 
+    @Query("SELECT * FROM cached_categories WHERE ownerUid = :uid ORDER BY name, categoryId")
+    abstract fun observeCategories(uid: String): Flow<List<com.genggamdana.data.categories.CustomCategory>>
+
+    @Query("DELETE FROM cached_categories WHERE ownerUid = :uid")
+    abstract suspend fun deleteCategories(uid: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun putCategories(items: List<com.genggamdana.data.categories.CustomCategory>)
+
+    @Transaction
+    open suspend fun replaceCategories(uid: String, items: List<com.genggamdana.data.categories.CustomCategory>) {
+        items.forEach { require(it.ownerUid == uid); it.validate() }
+        deleteCategories(uid)
+        putCategories(items)
+    }
+
     @Transaction
     open suspend fun clear(uid: String) {
+        deleteCategories(uid)
         deleteTransactions(uid)
         deleteWallets(uid)
         deleteProfile(uid)
@@ -71,7 +88,7 @@ abstract class DashboardDao {
     }
 }
 
-@Database(entities = [CachedProfile::class, CachedWallet::class, com.genggamdana.data.transactions.ManualTransaction::class], version = 2, exportSchema = true)
+@Database(entities = [CachedProfile::class, CachedWallet::class, com.genggamdana.data.transactions.ManualTransaction::class, com.genggamdana.data.categories.CustomCategory::class], version = 3, exportSchema = true)
 abstract class DashboardDatabase : RoomDatabase() {
     abstract fun dashboardDao(): DashboardDao
 
@@ -81,11 +98,16 @@ abstract class DashboardDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `cached_transactions` (`ownerUid` TEXT NOT NULL, `transactionId` TEXT NOT NULL, `type` TEXT NOT NULL, `walletId` TEXT NOT NULL, `amount` INTEGER NOT NULL, `categoryId` TEXT NOT NULL, `occurredAtSeconds` INTEGER NOT NULL, `occurredAtNanos` INTEGER NOT NULL, `note` TEXT NOT NULL, PRIMARY KEY(`ownerUid`, `transactionId`))")
             }
         }
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `cached_categories` (`ownerUid` TEXT NOT NULL, `categoryId` TEXT NOT NULL, `name` TEXT NOT NULL, `type` TEXT NOT NULL, `archived` INTEGER NOT NULL, PRIMARY KEY(`ownerUid`, `categoryId`))")
+            }
+        }
         @Volatile private var instance: DashboardDatabase? = null
 
         fun getInstance(context: Context): DashboardDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, DashboardDatabase::class.java, "dashboard-cache.db")
-                .addMigrations(MIGRATION_1_2).build().also { instance = it }
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
         }
     }
 }

@@ -31,7 +31,8 @@ import com.genggamdana.ui.components.DanaCard
 import com.genggamdana.ui.theme.DanaSpacing
 
 @Composable
-fun DashboardScreen(state: DashboardUiState, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
+fun DashboardScreen(state: DashboardUiState, onRefresh: () -> Unit, modifier: Modifier = Modifier,
+    categories: com.genggamdana.ui.categories.CategoryUiState = com.genggamdana.ui.categories.CategoryUiState()) {
     var balancesVisible by rememberSaveable(state.uid) { mutableStateOf(true) }
     val amount: (Long) -> String = { if (balancesVisible) rupiah(it) else "••••••" }
     val snapshot = state.snapshot
@@ -128,7 +129,8 @@ fun DashboardScreen(state: DashboardUiState, onRefresh: () -> Unit, modifier: Mo
         }
         EmptyDashboardSection("Anggaran", "Belum ada anggaran")
         Text(stringResource(R.string.tx_recent), style = MaterialTheme.typography.titleLarge)
-        if (snapshot != null) TransactionRows(snapshot.transactions.take(5), balancesVisible)
+        if (snapshot != null) TransactionRows(snapshot.transactions.take(5), balancesVisible, categories = categories.items)
+        if (categories.error != null) Text(stringResource(R.string.categories_load_error), color = MaterialTheme.colorScheme.error)
         OutlinedButton(onClick = onRefresh, enabled = !state.refreshing,
             modifier = Modifier.fillMaxWidth().testTag("dashboard_refresh")) { Text("Muat ulang saldo") }
         // Scaffold already reserves the full pill navbar height; add scroll breathing room.

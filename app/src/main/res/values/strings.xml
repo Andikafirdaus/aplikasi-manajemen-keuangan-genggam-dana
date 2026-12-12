@@ -92,4 +92,18 @@
     <string name="tx_mutation_error">Perubahan belum dikonfirmasi server. Periksa koneksi dan izin akses, lalu coba lagi. Jika hasil belum pasti, muat ulang Riwayat.</string>
     <string name="tx_mutation_saved">Perubahan transaksi sudah dikonfirmasi server.</string>
     <string name="tx_mutation_refresh_error">Perubahan sudah tersimpan di server, tetapi pembaruan daftar gagal. Coba muat ulang saja; perubahan tidak akan dikirim ulang.</string>
+    <string name="categories_manage">Kelola Kategori</string>
+    <string name="categories_add">Tambah kategori kustom</string>
+    <string name="categories_name">Nama kategori (1–40 karakter)</string>
+    <string name="categories_name_error">Isi nama 1–40 karakter setelah spasi awal dan akhir dipangkas.</string>
+    <string name="categories_builtin">Bawaan</string>
+    <string name="categories_custom">Kustom</string>
+    <string name="categories_archived">Diarsipkan</string>
+    <string name="categories_rename">Ganti nama</string>
+    <string name="categories_archive">Arsipkan kategori</string>
+    <string name="categories_archive_message">Arsipkan %1$s? Kategori tetap terlihat pada Riwayat lama, tetapi tidak tersedia untuk transaksi baru.</string>
+    <string name="categories_unknown">Kategori belum tersedia</string>
+    <string name="categories_load_error">Kategori gagal diperbarui. Label cache tetap digunakan. Coba muat ulang melalui Kelola Kategori.</string>
+    <string name="categories_save_error">Simpan kategori belum dikonfirmasi. Periksa koneksi dan coba lagi. Pengiriman yang sama memakai ID tetap.</string>
+    <string name="categories_saved_refresh_error">Kategori sudah tersimpan, tetapi pembaruan cache gagal. Coba muat ulang saja.</string>
 </resources>

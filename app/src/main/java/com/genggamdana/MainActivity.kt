@@ -37,7 +37,8 @@ class MainActivity : ComponentActivity() {
             com.genggamdana.data.dashboard.DashboardDatabase.getInstance(applicationContext).dashboardDao(),
             com.genggamdana.data.dashboard.FirestoreDashboardSource(FirebaseFirestore.getInstance()),
             com.genggamdana.data.transactions.FirestoreTransactions(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())::save,
-            com.genggamdana.data.transactions.FirestoreTransactions(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())::mutate
+            com.genggamdana.data.transactions.FirestoreTransactions(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())::mutate,
+            com.genggamdana.data.categories.FirestoreCategories(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())
         )
         setContent {
             val state by authViewModel.state.collectAsStateWithLifecycle()

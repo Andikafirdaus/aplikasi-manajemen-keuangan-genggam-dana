@@ -33,6 +33,9 @@ interface DashboardRepository {
     suspend fun save(item: com.genggamdana.data.transactions.ManualTransaction) { error("Unavailable") }
     suspend fun mutate(original: com.genggamdana.data.transactions.ManualTransaction,
         replacement: com.genggamdana.data.transactions.ManualTransaction?) { error("Unavailable") }
+    fun categories(uid: String): Flow<List<com.genggamdana.data.categories.CustomCategory>> = kotlinx.coroutines.flow.flowOf(emptyList())
+    suspend fun refreshCategories(uid: String) {}
+    suspend fun saveCategory(original: com.genggamdana.data.categories.CustomCategory?, desired: com.genggamdana.data.categories.CustomCategory) { error("Unavailable") }
     fun beginSession(uid: String) {}
     fun endSession(uid: String) {}
 }
@@ -46,7 +49,8 @@ class CachedDashboardRepository(
     private val remote: DashboardRemoteSource,
     private val writer: (suspend (com.genggamdana.data.transactions.ManualTransaction) -> Unit)? = null,
     private val mutator: (suspend (com.genggamdana.data.transactions.ManualTransaction,
-        com.genggamdana.data.transactions.ManualTransaction?) -> Unit)? = null
+        com.genggamdana.data.transactions.ManualTransaction?) -> Unit)? = null,
+    private val categorySource: com.genggamdana.data.categories.FirestoreCategories? = null
 ) : DashboardRepository {
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     private val mutex = kotlinx.coroutines.sync.Mutex()
@@ -73,6 +77,22 @@ class CachedDashboardRepository(
         replacement: com.genggamdana.data.transactions.ManualTransaction?) {
         check(activeUid == original.ownerUid)
         requireNotNull(mutator).invoke(original, replacement)
+    }
+    override fun categories(uid: String) = dao.observeCategories(uid)
+    override suspend fun saveCategory(original: com.genggamdana.data.categories.CustomCategory?, desired: com.genggamdana.data.categories.CustomCategory) {
+        check(activeUid == desired.ownerUid)
+        requireNotNull(categorySource).save(original, desired)
+    }
+    override suspend fun refreshCategories(uid: String) {
+        val token = generation
+        cleanup?.join()
+        mutex.lock()
+        try {
+            check(activeUid == uid && token == generation)
+            val items = requireNotNull(categorySource).load(uid)
+            check(activeUid == uid && token == generation)
+            dao.replaceCategories(uid, items)
+        } finally { mutex.unlock() }
     }
     override fun observe(uid: String): Flow<DashboardSnapshot?> {
         require(uid.isNotBlank())
