@@ -9,7 +9,15 @@
         <include .../>
         <exclude .../>
         -->
+        <exclude domain="database" path="dashboard-cache.db" />
+        <exclude domain="database" path="dashboard-cache.db-wal" />
+        <exclude domain="database" path="dashboard-cache.db-shm" />
     </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="dashboard-cache.db" />
+        <exclude domain="database" path="dashboard-cache.db-wal" />
+        <exclude domain="database" path="dashboard-cache.db-shm" />
+    </device-transfer>
     <!--
     <device-transfer>
         <include .../>

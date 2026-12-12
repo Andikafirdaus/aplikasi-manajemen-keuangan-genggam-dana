@@ -33,6 +33,10 @@ class MainActivity : ComponentActivity() {
         val authViewModel = ViewModelProvider(this, AuthViewModel.Factory(repository))[AuthViewModel::class.java]
 
         val onboardingRepository = FirestoreOnboardingRepository(FirebaseFirestore.getInstance())
+        val dashboardRepository = com.genggamdana.data.dashboard.CachedDashboardRepository(
+            com.genggamdana.data.dashboard.DashboardDatabase.getInstance(applicationContext).dashboardDao(),
+            com.genggamdana.data.dashboard.FirestoreDashboardSource(FirebaseFirestore.getInstance())
+        )
         setContent {
             val state by authViewModel.state.collectAsStateWithLifecycle()
             GenggamDanaTheme {
@@ -42,7 +46,8 @@ class MainActivity : ComponentActivity() {
                         authViewModel.signIn { googleSignIn.getIdToken(this@MainActivity) }
                     },
                     onSignOut = authViewModel::signOut,
-                    onboardingRepository = onboardingRepository
+                    onboardingRepository = onboardingRepository,
+                    dashboardRepository = dashboardRepository
                 )
             }
         }

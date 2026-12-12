@@ -23,7 +23,9 @@ fun GenggamDanaApp(
     modifier: Modifier = Modifier,
     onGoogleSignIn: () -> Unit = {},
     isAuthenticated: Boolean = false,
-    onSignOut: () -> Unit = {}
+    onSignOut: () -> Unit = {},
+    dashboardState: com.genggamdana.ui.dashboard.DashboardUiState = com.genggamdana.ui.dashboard.DashboardUiState(),
+    onRefreshDashboard: () -> Unit = {}
 ) {
     // AuthRoot only opens this shell after server-side account authorization.
     if (!isAuthenticated) {
@@ -53,10 +55,14 @@ fun GenggamDanaApp(
             }
         }
     ) { innerPadding ->
-        FoundationScreen(
-            destination = selectedDestination,
-            modifier = Modifier.padding(innerPadding),
-            onSignOut = onSignOut
-        )
+        if (selectedDestination == MainDestination.Home) {
+            com.genggamdana.ui.dashboard.DashboardScreen(dashboardState, onRefreshDashboard, Modifier.padding(innerPadding))
+        } else {
+            FoundationScreen(
+                destination = selectedDestination,
+                modifier = Modifier.padding(innerPadding),
+                onSignOut = onSignOut
+            )
+        }
     }
 }

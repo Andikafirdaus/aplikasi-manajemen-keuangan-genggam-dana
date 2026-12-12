@@ -23,11 +23,12 @@ import com.genggamdana.ui.theme.DanaSpacing
 
 @Composable
 fun AuthRoot(state: AuthUiState, onGoogleSignIn: () -> Unit, onSignOut: () -> Unit,
-    onboardingRepository: OnboardingRepository) {
+    onboardingRepository: OnboardingRepository,
+    dashboardRepository: com.genggamdana.data.dashboard.DashboardRepository? = null) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
             is AuthUiState.Authorized -> key(state.session.uid) {
-                OnboardingGate(state.session.uid, onboardingRepository, onSignOut)
+                OnboardingGate(state.session.uid, onboardingRepository, onSignOut, dashboardRepository)
             }
             AuthUiState.CheckingSession, AuthUiState.SigningOut -> Box(
                 modifier = Modifier.fillMaxSize().safeDrawingPadding(),

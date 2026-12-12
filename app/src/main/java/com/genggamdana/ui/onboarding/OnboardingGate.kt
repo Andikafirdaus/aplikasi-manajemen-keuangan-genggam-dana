@@ -10,7 +10,8 @@ import com.genggamdana.ui.GenggamDanaApp
 
 /** A session-scoped store is disposed on logout or UID change, including its pending work. */
 @Composable
-fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -> Unit) {
+fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -> Unit,
+    dashboardRepository: com.genggamdana.data.dashboard.DashboardRepository? = null) {
     val store = remember { ViewModelStore() }
     DisposableEffect(store) { onDispose { store.clear() } }
     val vm = remember(store, repository) {
@@ -25,7 +26,24 @@ fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -
     LaunchedEffect(uid) { vm.bind(uid) }
     val state by vm.state.collectAsStateWithLifecycle()
     if (state.uid == uid && state.phase == OnboardingPhase.Complete) {
-        GenggamDanaApp(isAuthenticated = true, onSignOut = onLogout)
+        if (dashboardRepository == null) {
+            GenggamDanaApp(isAuthenticated = true, onSignOut = onLogout)
+        } else {
+            val dashboardVm = remember(store, dashboardRepository) {
+                ViewModelProvider(store, object : ViewModelProvider.Factory {
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                        require(modelClass.isAssignableFrom(com.genggamdana.ui.dashboard.DashboardViewModel::class.java))
+                        @Suppress("UNCHECKED_CAST")
+                        return com.genggamdana.ui.dashboard.DashboardViewModel(dashboardRepository) as T
+                    }
+                })[com.genggamdana.ui.dashboard.DashboardViewModel::class.java]
+            }
+            LaunchedEffect(uid) { dashboardVm.bind(uid) }
+            val dashboard by dashboardVm.state.collectAsStateWithLifecycle()
+            GenggamDanaApp(isAuthenticated = true, onSignOut = onLogout,
+                dashboardState = if (dashboard.uid == uid) dashboard else com.genggamdana.ui.dashboard.DashboardUiState(),
+                onRefreshDashboard = dashboardVm::retry)
+        }
     } else {
         OnboardingScreen(state, vm::name, vm::toggle, vm::balance, vm::next, vm::back,
             vm::save, vm::retry, onLogout)

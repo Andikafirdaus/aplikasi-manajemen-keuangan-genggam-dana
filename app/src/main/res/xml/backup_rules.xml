@@ -10,4 +10,7 @@
    <include domain="sharedpref" path="."/>
    <exclude domain="sharedpref" path="device.xml"/>
 -->
+    <exclude domain="database" path="dashboard-cache.db" />
+    <exclude domain="database" path="dashboard-cache.db-wal" />
+    <exclude domain="database" path="dashboard-cache.db-shm" />
 </full-backup-content>
