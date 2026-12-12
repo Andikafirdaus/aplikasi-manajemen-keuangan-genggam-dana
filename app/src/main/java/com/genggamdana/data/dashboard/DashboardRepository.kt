@@ -2,19 +2,37 @@ package com.genggamdana.data.dashboard
 
 import com.genggamdana.data.onboarding.*
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
-data class DashboardSnapshot(val uid: String, val displayName: String, val wallets: List<InitialWallet>) {
-    val totals: BalanceTotals get() = OnboardingValidation.totals(wallets)
+data class DashboardSnapshot(val uid: String, val displayName: String, val wallets: List<InitialWallet>,
+    val transactions: List<com.genggamdana.data.transactions.ManualTransaction> = emptyList()) {
+    fun walletBalance(id: String): Long = com.genggamdana.data.transactions.TransactionMath.balance(
+        wallets.single { it.providerId == id }.openingBalance, id, transactions)
+    val totals: BalanceTotals get() {
+        val cash = wallets.filter { it.type == WalletType.Cash }.fold(java.math.BigInteger.ZERO) { sum, wallet ->
+            sum + java.math.BigInteger.valueOf(walletBalance(wallet.providerId)) }
+        val digital = wallets.filter { it.type != WalletType.Cash }.fold(java.math.BigInteger.ZERO) { sum, wallet ->
+            sum + java.math.BigInteger.valueOf(walletBalance(wallet.providerId)) }
+        return BalanceTotals(digital.longValueExact(), cash.longValueExact(), (digital + cash).longValueExact())
+    }
 
     fun validate() {
         require(uid.isNotBlank())
         OnboardingValidation.validate(OnboardingSubmission(displayName, wallets))
+        require(transactions.map { it.transactionId }.distinct().size == transactions.size)
+        transactions.forEach { require(it.ownerUid == uid); it.validate() }
+        totals
+        com.genggamdana.data.transactions.TransactionMath.monthly(transactions, "income")
+        com.genggamdana.data.transactions.TransactionMath.monthly(transactions, "expense")
     }
 }
 
 interface DashboardRepository {
     fun observe(uid: String): Flow<DashboardSnapshot?>
     suspend fun refresh(uid: String)
+    suspend fun save(item: com.genggamdana.data.transactions.ManualTransaction) { error("Unavailable") }
+    fun beginSession(uid: String) {}
+    fun endSession(uid: String) {}
 }
 
 fun interface DashboardRemoteSource {
@@ -23,8 +41,30 @@ fun interface DashboardRemoteSource {
 
 class CachedDashboardRepository(
     private val dao: DashboardDao,
-    private val remote: DashboardRemoteSource
+    private val remote: DashboardRemoteSource,
+    private val writer: (suspend (com.genggamdana.data.transactions.ManualTransaction) -> Unit)? = null
 ) : DashboardRepository {
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private val mutex = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var generation = 0L
+    @Volatile private var activeUid: String? = null
+    private var cleanup: kotlinx.coroutines.Job? = null
+
+    override fun beginSession(uid: String) { generation++; activeUid = uid }
+    override fun endSession(uid: String) {
+        generation++
+        activeUid = null
+        cleanup = scope.launch {
+            mutex.lock()
+            try { dao.clear(uid) } finally { mutex.unlock() }
+        }
+    }
+
+    override suspend fun save(item: com.genggamdana.data.transactions.ManualTransaction) {
+        check(activeUid == item.ownerUid)
+        item.validate()
+        requireNotNull(writer).invoke(item)
+    }
     override fun observe(uid: String): Flow<DashboardSnapshot?> {
         require(uid.isNotBlank())
         return dao.observeSnapshot(uid)
@@ -32,9 +72,16 @@ class CachedDashboardRepository(
 
     override suspend fun refresh(uid: String) {
         require(uid.isNotBlank())
-        val snapshot = remote.load(uid)
-        require(snapshot.uid == uid)
-        snapshot.validate()
-        dao.replace(snapshot)
+        val token = generation
+        cleanup?.join()
+        mutex.lock()
+        try {
+            check(token == generation) { "Session expired" }
+            val snapshot = remote.load(uid)
+            require(snapshot.uid == uid)
+            snapshot.validate()
+            check(token == generation) { "Session expired" }
+            dao.replace(snapshot)
+        } finally { mutex.unlock() }
     }
 }

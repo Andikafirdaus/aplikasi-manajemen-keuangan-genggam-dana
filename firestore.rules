@@ -90,6 +90,30 @@ service cloud.firestore {
 
       allow list, update, delete: if false;
 
+      match /transactions/{transactionId} {
+        function validTransaction() {
+          let d = request.resource.data;
+          let wallet = get(/databases/$(database)/documents/users/$(uid)/wallets/$(d.walletId));
+          return d.keys().hasAll(['type', 'walletId', 'amount', 'categoryId', 'occurredAt', 'note', 'createdAt'])
+            && d.keys().hasOnly(['type', 'walletId', 'amount', 'categoryId', 'occurredAt', 'note', 'createdAt'])
+            && d.type in ['income', 'expense']
+            && d.walletId is string
+            && d.walletId in ['bri', 'bca', 'bni', 'mandiri', 'seabank', 'bank_jago', 'dana', 'gopay', 'ovo', 'shopeepay', 'linkaja', 'cash']
+            && wallet.data.active == true
+            && wallet.data.providerId == d.walletId
+            && d.amount is int && d.amount > 0
+            && d.categoryId is string
+            && ((d.type == 'income' && d.categoryId in ['salary', 'bonus', 'gift', 'other_income'])
+              || (d.type == 'expense' && d.categoryId in ['food', 'transport', 'shopping', 'bills', 'health', 'other_expense']))
+            && d.occurredAt is timestamp
+            && d.note is string && d.note.size() <= 250
+            && d.createdAt == request.time;
+        }
+        allow get, list: if owns(uid);
+        allow create: if owns(uid) && validTransaction();
+        allow update, delete: if false;
+      }
+
       match /wallets/{walletId} {
         allow get, list: if owns(uid);
 

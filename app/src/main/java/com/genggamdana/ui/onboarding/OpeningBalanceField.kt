@@ -20,6 +20,7 @@ internal fun OpeningBalanceField(
     provider: WalletProvider,
     input: String,
     enabled: Boolean,
+    positiveOnly: Boolean = false,
     onBalance: (String, String) -> Unit
 ) {
     // Keep raw-digit selection locally; balances in the ViewModel remain plain strings.
@@ -29,6 +30,7 @@ internal fun OpeningBalanceField(
         selection = androidx.compose.ui.text.TextRange(editing.selection.end.coerceAtMost(input.length)),
         composition = null
     )
+    val parsed = OnboardingValidation.parseBalance(input)?.takeIf { !positiveOnly || it > 0 }
     OutlinedTextField(
         value = fieldValue,
         onValueChange = { proposed ->
@@ -39,9 +41,10 @@ internal fun OpeningBalanceField(
         },
         visualTransformation = RupiahVisualTransformation,
         label = { Text(provider.name) }, prefix = { Text("Rp ") },
-        supportingText = { Text(OnboardingValidation.parseBalance(input)?.let(::rupiah)
-            ?: stringResource(R.string.onboarding_balance_hint)) },
-        isError = OnboardingValidation.parseBalance(input) == null,
+        supportingText = { Text(parsed?.let(::rupiah)
+            ?: stringResource(if (positiveOnly) R.string.tx_amount_hint else R.string.onboarding_balance_hint)) },
+        // Transaction amounts use neutral guidance; submission validation remains in the ViewModel.
+        isError = !positiveOnly && parsed == null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true, enabled = enabled,
         modifier = Modifier.fillMaxWidth().testTag("balance_" + provider.id)

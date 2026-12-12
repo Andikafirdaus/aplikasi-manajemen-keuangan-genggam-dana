@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.genggamdana.ui.components.FloatingPillNavigationBar
 import com.genggamdana.ui.navigation.MainDestination
 import com.genggamdana.ui.screens.FoundationScreen
@@ -25,7 +26,8 @@ fun GenggamDanaApp(
     isAuthenticated: Boolean = false,
     onSignOut: () -> Unit = {},
     dashboardState: com.genggamdana.ui.dashboard.DashboardUiState = com.genggamdana.ui.dashboard.DashboardUiState(),
-    onRefreshDashboard: () -> Unit = {}
+    onRefreshDashboard: () -> Unit = {},
+    transactionViewModel: com.genggamdana.ui.transactions.TransactionViewModel? = null
 ) {
     // AuthRoot only opens this shell after server-side account authorization.
     if (!isAuthenticated) {
@@ -55,7 +57,14 @@ fun GenggamDanaApp(
             }
         }
     ) { innerPadding ->
-        if (selectedDestination == MainDestination.Home) {
+        if (selectedDestination == MainDestination.Add) {
+            val form = transactionViewModel?.state?.collectAsStateWithLifecycle()?.value
+                ?: com.genggamdana.ui.transactions.TransactionFormState()
+            com.genggamdana.ui.transactions.TransactionEntry(form, dashboardState, transactionViewModel,
+                { selectedName = MainDestination.Transactions.name }, Modifier.padding(innerPadding))
+        } else if (selectedDestination == MainDestination.Transactions) {
+            com.genggamdana.ui.transactions.TransactionHistory(dashboardState, onRefreshDashboard, Modifier.padding(innerPadding))
+        } else if (selectedDestination == MainDestination.Home) {
             com.genggamdana.ui.dashboard.DashboardScreen(dashboardState, onRefreshDashboard, Modifier.padding(innerPadding))
         } else {
             FoundationScreen(

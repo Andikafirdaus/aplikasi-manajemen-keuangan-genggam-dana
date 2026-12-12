@@ -40,7 +40,17 @@ fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -
             }
             LaunchedEffect(uid) { dashboardVm.bind(uid) }
             val dashboard by dashboardVm.state.collectAsStateWithLifecycle()
+            val transactionVm = remember(store, dashboardRepository, uid) {
+                ViewModelProvider(store, object : ViewModelProvider.Factory {
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                        require(modelClass.isAssignableFrom(com.genggamdana.ui.transactions.TransactionViewModel::class.java))
+                        @Suppress("UNCHECKED_CAST")
+                        return com.genggamdana.ui.transactions.TransactionViewModel(uid, dashboardRepository) as T
+                    }
+                })[com.genggamdana.ui.transactions.TransactionViewModel::class.java]
+            }
             GenggamDanaApp(isAuthenticated = true, onSignOut = onLogout,
+                transactionViewModel = transactionVm,
                 dashboardState = if (dashboard.uid == uid) dashboard else com.genggamdana.ui.dashboard.DashboardUiState(),
                 onRefreshDashboard = dashboardVm::retry)
         }

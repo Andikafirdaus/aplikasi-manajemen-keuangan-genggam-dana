@@ -6,6 +6,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import com.genggamdana.data.transactions.TransactionMath
+import com.genggamdana.ui.transactions.TransactionRows
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -88,8 +91,8 @@ fun DashboardScreen(state: DashboardUiState, onRefresh: () -> Unit, modifier: Mo
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("dashboard_source"))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DanaSpacing.Medium)) {
-                MonthlySummary("Uang Masuk", "↙", amount(0), true, Modifier.weight(1f))
-                MonthlySummary("Uang Keluar", "↗", amount(0), false, Modifier.weight(1f))
+                MonthlySummary(stringResource(R.string.tx_month_income), "↙", amount(TransactionMath.monthly(snapshot.transactions, "income")), true, Modifier.weight(1f))
+                MonthlySummary(stringResource(R.string.tx_month_expense), "↗", amount(TransactionMath.monthly(snapshot.transactions, "expense")), false, Modifier.weight(1f))
             }
             Text("Sumber dana aktif", style = MaterialTheme.typography.titleLarge)
             snapshot.wallets.forEach { wallet ->
@@ -109,12 +112,12 @@ fun DashboardScreen(state: DashboardUiState, onRefresh: () -> Unit, modifier: Mo
                                 WalletType.Ewallet -> "E-wallet"
                                 WalletType.Cash -> "Uang tunai"
                             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(amount(wallet.openingBalance), style = MaterialTheme.typography.titleMedium)
+                            Text(amount(snapshot.walletBalance(wallet.providerId)), style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }
             }
-            Text("Saldo awal onboarding. Belum ada transaksi yang dihitung.", style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.tx_balance_note), style = MaterialTheme.typography.bodySmall)
         } else if (!state.refreshing && !state.error) {
             Text("Saldo belum tersedia.", modifier = Modifier.testTag("dashboard_empty"))
         }
@@ -124,7 +127,8 @@ fun DashboardScreen(state: DashboardUiState, onRefresh: () -> Unit, modifier: Mo
                 color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("dashboard_error"))
         }
         EmptyDashboardSection("Anggaran", "Belum ada anggaran")
-        EmptyDashboardSection("Transaksi Terbaru", "Belum ada transaksi")
+        Text(stringResource(R.string.tx_recent), style = MaterialTheme.typography.titleLarge)
+        if (snapshot != null) TransactionRows(snapshot.transactions.take(5), balancesVisible)
         OutlinedButton(onClick = onRefresh, enabled = !state.refreshing,
             modifier = Modifier.fillMaxWidth().testTag("dashboard_refresh")) { Text("Muat ulang saldo") }
         // Scaffold already reserves the full pill navbar height; add scroll breathing room.
@@ -143,7 +147,7 @@ private fun MonthlySummary(title: String, symbol: String, amount: String, income
         }
         Spacer(Modifier.height(DanaSpacing.Small))
         Text(title, style = MaterialTheme.typography.labelLarge)
-        Text("Bulan ini", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.tx_month), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(DanaSpacing.Small))
         Text(amount, style = MaterialTheme.typography.titleLarge)
     }

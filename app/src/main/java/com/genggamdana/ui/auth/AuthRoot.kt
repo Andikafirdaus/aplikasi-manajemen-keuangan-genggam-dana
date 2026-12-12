@@ -28,6 +28,11 @@ fun AuthRoot(state: AuthUiState, onGoogleSignIn: () -> Unit, onSignOut: () -> Un
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
             is AuthUiState.Authorized -> key(state.session.uid) {
+                androidx.compose.runtime.DisposableEffect(state.session.uid, dashboardRepository) {
+                    val uid = state.session.uid
+                    dashboardRepository?.beginSession(uid)
+                    onDispose { dashboardRepository?.endSession(uid) }
+                }
                 OnboardingGate(state.session.uid, onboardingRepository, onSignOut, dashboardRepository)
             }
             AuthUiState.CheckingSession, AuthUiState.SigningOut -> Box(

@@ -1,5 +1,6 @@
 package com.genggamdana.data.dashboard
 
+import com.genggamdana.data.transactions.toManualTransaction
 import com.genggamdana.data.onboarding.InitialWallet
 import com.genggamdana.data.onboarding.WalletType
 import com.google.firebase.firestore.FirebaseFirestore
@@ -22,7 +23,9 @@ class FirestoreDashboardSource(private val firestore: FirebaseFirestore) : Dashb
                     WalletType.entries.single { it.value == document.getString("type") },
                     requireNotNull(document.get("openingBalance") as? Long))
             }
-        return DashboardSnapshot(uid, requireNotNull(profile.getString("displayName")), wallets)
+        val transactions = reference.collection("transactions").get(Source.SERVER).await().documents
+            .map { it.toManualTransaction(uid) }
+        return DashboardSnapshot(uid, requireNotNull(profile.getString("displayName")), wallets, transactions)
             .also { it.validate() }
     }
 }

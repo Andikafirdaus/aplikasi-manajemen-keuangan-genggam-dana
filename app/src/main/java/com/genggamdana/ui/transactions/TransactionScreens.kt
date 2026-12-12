@@ -1,0 +1,117 @@
+package com.genggamdana.ui.transactions
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.genggamdana.R
+import com.genggamdana.data.onboarding.*
+import com.genggamdana.data.transactions.*
+import com.genggamdana.ui.components.DanaCard
+import com.genggamdana.ui.dashboard.DashboardUiState
+import com.genggamdana.ui.onboarding.OpeningBalanceField
+import com.genggamdana.ui.theme.DanaSpacing
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val dateFormat = DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm 'WIB'", Locale.forLanguageTag("id-ID"))
+
+@Composable
+fun TransactionEntry(state: TransactionFormState, dashboard: DashboardUiState, vm: TransactionViewModel?,
+    onHistory: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val enabled = !state.busy && state.pending == null
+    val time = state.time.atZone(TransactionMath.jakarta)
+    Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(DanaSpacing.ScreenHorizontal),
+        verticalArrangement = Arrangement.spacedBy(DanaSpacing.Medium)) {
+        Text(stringResource(R.string.tx_add), style = MaterialTheme.typography.headlineMedium)
+        if (state.type == null) {
+            Button(onClick = { vm?.start("income") }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tx_income)) }
+            Button(onClick = { vm?.start("expense") }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tx_expense)) }
+        } else if (state.confirmed) {
+            Text(stringResource(R.string.tx_saved))
+            state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+            if (state.busy) CircularProgressIndicator()
+            if (!state.refreshed) Button(onClick = { vm?.retryRefresh() }, enabled = !state.busy) { Text(stringResource(R.string.tx_refresh)) }
+            Button(onClick = { vm?.reset(); onHistory() }, enabled = !state.busy && state.refreshed) { Text(stringResource(R.string.tx_history)) }
+        } else {
+            Text(stringResource(R.string.tx_type), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(if (state.type == "income") R.string.tx_income else R.string.tx_expense))
+            Text(stringResource(R.string.tx_wallet), style = MaterialTheme.typography.titleMedium)
+            val wallets = dashboard.snapshot?.wallets.orEmpty()
+            if (wallets.isEmpty()) Text(stringResource(R.string.tx_no_wallet))
+            wallets.forEach { wallet ->
+                Row {
+                    RadioButton(selected = state.walletId == wallet.providerId, enabled = enabled,
+                        onClick = { vm?.edit(wallet = wallet.providerId) })
+                    Text(WalletCatalog.providers.single { it.id == wallet.providerId }.name, modifier = Modifier.padding(top = DanaSpacing.Medium))
+                }
+            }
+            OpeningBalanceField(WalletProvider("transaction", stringResource(R.string.tx_amount), WalletType.Cash),
+                state.amount, enabled, positiveOnly = true) { _, value -> vm?.edit(amount = value) }
+            Text(stringResource(R.string.tx_category), style = MaterialTheme.typography.titleMedium)
+            TransactionCategories.forType(state.type).forEach { (id, label) ->
+                Row {
+                    RadioButton(selected = state.categoryId == id, enabled = enabled, onClick = { vm?.edit(category = id) })
+                    Text(stringResource(label), modifier = Modifier.padding(top = DanaSpacing.Medium))
+                }
+            }
+            OutlinedButton(enabled = enabled, onClick = {
+                DatePickerDialog(context, { _, year, month, day ->
+                    vm?.edit(time = time.withDayOfMonth(1).withYear(year).withMonth(month + 1).withDayOfMonth(day).toInstant())
+                }, time.year, time.monthValue - 1, time.dayOfMonth).show()
+            }) { Text(stringResource(R.string.tx_date, time.toLocalDate().toString())) }
+            OutlinedButton(enabled = enabled, onClick = {
+                TimePickerDialog(context, { _, hour, minute -> vm?.edit(time = time.withHour(hour).withMinute(minute).withSecond(0).withNano(0).toInstant()) },
+                    time.hour, time.minute, true).show()
+            }) { Text(stringResource(R.string.tx_time, time.format(DateTimeFormatter.ofPattern("HH:mm")))) }
+            OutlinedTextField(state.note, { vm?.edit(note = it) }, enabled = enabled,
+                label = { Text(stringResource(R.string.tx_note)) }, isError = state.note.length > 250, modifier = Modifier.fillMaxWidth())
+            state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+            if (state.busy) CircularProgressIndicator()
+            Button(onClick = { vm?.save(dashboard.snapshot) }, enabled = !state.busy && vm != null,
+                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tx_save)) }
+            if (state.pending == null) TextButton(onClick = { vm?.reset() }, enabled = !state.busy) { Text(stringResource(R.string.tx_back)) }
+        }
+    }
+    if (state.warning) AlertDialog(onDismissRequest = { vm?.dismissWarning() },
+        title = { Text(stringResource(R.string.tx_warning_title)) }, text = { Text(stringResource(R.string.tx_warning_message)) },
+        confirmButton = { TextButton(onClick = { vm?.save(dashboard.snapshot, true) }) { Text(stringResource(R.string.tx_confirm)) } },
+        dismissButton = { TextButton(onClick = { vm?.dismissWarning() }) { Text(stringResource(R.string.tx_cancel)) } })
+}
+
+
+@Composable
+fun TransactionRows(items: List<ManualTransaction>, visible: Boolean = true) {
+    if (items.isEmpty()) DanaCard(Modifier.fillMaxWidth()) { Text(stringResource(R.string.tx_empty)) }
+    items.forEach { item ->
+        DanaCard(Modifier.fillMaxWidth()) {
+            val type = stringResource(if (item.type == "income") R.string.tx_income else R.string.tx_expense)
+            val category = stringResource(TransactionCategories.forType(item.type).getValue(item.categoryId))
+            Text(stringResource(R.string.tx_history_detail, type, category), style = MaterialTheme.typography.titleMedium)
+            Text(if (visible) (if (item.type == "income") "+" else "−") + rupiah(item.amount) else "••••••",
+                style = MaterialTheme.typography.titleLarge)
+            Text(WalletCatalog.providers.firstOrNull { it.id == item.walletId }?.name ?: item.walletId)
+            Text(item.instant.atZone(TransactionMath.jakarta).format(dateFormat), style = MaterialTheme.typography.bodySmall)
+            if (item.note.isNotBlank()) Text(item.note, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+fun TransactionHistory(state: DashboardUiState, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DanaSpacing.ScreenHorizontal),
+        verticalArrangement = Arrangement.spacedBy(DanaSpacing.Large)) {
+        Text(stringResource(R.string.tx_history), style = MaterialTheme.typography.headlineMedium)
+        if (state.refreshing) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text(stringResource(R.string.tx_loading)) }
+        if (state.error) Text(stringResource(R.string.tx_read_error), color = MaterialTheme.colorScheme.error)
+        if (state.snapshot != null) TransactionRows(state.snapshot.transactions)
+        OutlinedButton(onClick = onRefresh, enabled = !state.refreshing) { Text(stringResource(R.string.tx_refresh)) }
+    }
+}
