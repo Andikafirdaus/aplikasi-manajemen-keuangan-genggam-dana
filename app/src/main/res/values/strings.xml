@@ -106,4 +106,11 @@
     <string name="categories_load_error">Kategori gagal diperbarui. Label cache tetap digunakan. Coba muat ulang melalui Kelola Kategori.</string>
     <string name="categories_save_error">Simpan kategori belum dikonfirmasi. Periksa koneksi dan coba lagi. Pengiriman yang sama memakai ID tetap.</string>
     <string name="categories_saved_refresh_error">Kategori sudah tersimpan, tetapi pembaruan cache gagal. Coba muat ulang saja.</string>
+    <string name="statistics_title">Statistik</string>
+    <string name="statistics_previous">Bulan sebelumnya</string>
+    <string name="statistics_next">Bulan berikutnya</string>
+    <string name="statistics_difference">Selisih</string>
+    <string name="statistics_categories">Pengeluaran per Kategori</string>
+    <string name="statistics_empty">Belum ada pengeluaran pada bulan ini.</string>
+    <string name="statistics_unavailable">Data statistik belum tersedia. Silakan muat ulang.</string>
 </resources>

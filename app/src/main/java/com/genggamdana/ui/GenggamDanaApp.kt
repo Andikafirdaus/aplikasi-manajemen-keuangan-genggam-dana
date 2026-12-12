@@ -80,6 +80,8 @@ fun GenggamDanaApp(
                 })
         } else if (selectedDestination == MainDestination.Home) {
             com.genggamdana.ui.dashboard.DashboardScreen(dashboardState, refreshAll, Modifier.padding(innerPadding), categories)
+        } else if (selectedDestination == MainDestination.Statistics) {
+            com.genggamdana.ui.statistics.MonthlyStatisticsScreen(dashboardState, categories, refreshAll, Modifier.padding(innerPadding))
         } else if (selectedDestination == MainDestination.Profile && managingCategories) {
             com.genggamdana.ui.categories.CategoryScreen(categories, categoryViewModel, { managingCategories = false }, Modifier.padding(innerPadding))
         } else {
