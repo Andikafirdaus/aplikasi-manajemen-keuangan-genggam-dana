@@ -107,11 +107,15 @@ service cloud.firestore {
               || (d.type == 'expense' && d.categoryId in ['food', 'transport', 'shopping', 'bills', 'health', 'other_expense']))
             && d.occurredAt is timestamp
             && d.note is string && d.note.size() <= 250
-            && d.createdAt == request.time;
+            && d.createdAt is timestamp;
         }
         allow get, list: if owns(uid);
-        allow create: if owns(uid) && validTransaction();
-        allow update, delete: if false;
+        allow create: if owns(uid) && validTransaction()
+          && request.resource.data.createdAt == request.time;
+        allow update: if owns(uid) && validTransaction()
+          && request.resource.data.type == resource.data.type
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if owns(uid);
       }
 
       match /wallets/{walletId} {

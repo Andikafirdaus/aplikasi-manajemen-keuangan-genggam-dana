@@ -26,16 +26,23 @@ private val dateFormat = DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm 'WIB'",
 fun TransactionEntry(state: TransactionFormState, dashboard: DashboardUiState, vm: TransactionViewModel?,
     onHistory: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val enabled = !state.busy && state.pending == null
+    val enabled = !state.busy && (state.pending == null || state.original != null)
+    val cancel = {
+        if (!state.busy) {
+            if (!state.confirmed || state.refreshed) vm?.reset()
+            if (state.original != null) onHistory()
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = state.original != null) { cancel() }
     val time = state.time.atZone(TransactionMath.jakarta)
     Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(DanaSpacing.ScreenHorizontal),
         verticalArrangement = Arrangement.spacedBy(DanaSpacing.Medium)) {
-        Text(stringResource(R.string.tx_add), style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(if (state.original != null) R.string.tx_edit else R.string.tx_add), style = MaterialTheme.typography.headlineMedium)
         if (state.type == null) {
             Button(onClick = { vm?.start("income") }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tx_income)) }
             Button(onClick = { vm?.start("expense") }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tx_expense)) }
         } else if (state.confirmed) {
-            Text(stringResource(R.string.tx_saved))
+            Text(stringResource(if (state.original != null) R.string.tx_mutation_saved else R.string.tx_saved))
             state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             if (state.busy) CircularProgressIndicator()
             if (!state.refreshed) Button(onClick = { vm?.retryRefresh() }, enabled = !state.busy) { Text(stringResource(R.string.tx_refresh)) }
@@ -77,7 +84,9 @@ fun TransactionEntry(state: TransactionFormState, dashboard: DashboardUiState, v
             if (state.busy) CircularProgressIndicator()
             Button(onClick = { vm?.save(dashboard.snapshot) }, enabled = !state.busy && vm != null,
                 modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tx_save)) }
-            if (state.pending == null) TextButton(onClick = { vm?.reset() }, enabled = !state.busy) { Text(stringResource(R.string.tx_back)) }
+            if (state.pending == null || state.original != null) TextButton(onClick = cancel, enabled = !state.busy) {
+                Text(stringResource(if (state.original != null) R.string.tx_cancel else R.string.tx_back))
+            }
         }
     }
     if (state.warning) AlertDialog(onDismissRequest = { vm?.dismissWarning() },
@@ -88,7 +97,9 @@ fun TransactionEntry(state: TransactionFormState, dashboard: DashboardUiState, v
 
 
 @Composable
-fun TransactionRows(items: List<ManualTransaction>, visible: Boolean = true) {
+fun TransactionRows(items: List<ManualTransaction>, visible: Boolean = true,
+    onEdit: ((ManualTransaction) -> Unit)? = null, onDelete: ((ManualTransaction) -> Unit)? = null,
+    actionsEnabled: Boolean = true) {
     if (items.isEmpty()) DanaCard(Modifier.fillMaxWidth()) { Text(stringResource(R.string.tx_empty)) }
     items.forEach { item ->
         DanaCard(Modifier.fillMaxWidth()) {
@@ -100,18 +111,53 @@ fun TransactionRows(items: List<ManualTransaction>, visible: Boolean = true) {
             Text(WalletCatalog.providers.firstOrNull { it.id == item.walletId }?.name ?: item.walletId)
             Text(item.instant.atZone(TransactionMath.jakarta).format(dateFormat), style = MaterialTheme.typography.bodySmall)
             if (item.note.isNotBlank()) Text(item.note, style = MaterialTheme.typography.bodyMedium)
+            if (onEdit != null && onDelete != null) {
+                var expanded by remember(item.transactionId) { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { expanded = true }, enabled = actionsEnabled) { Text(stringResource(R.string.tx_actions)) }
+                    DropdownMenu(expanded = expanded && actionsEnabled, onDismissRequest = { expanded = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.tx_edit)) }, onClick = { expanded = false; onEdit(item) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.tx_delete)) }, onClick = { expanded = false; onDelete(item) })
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-fun TransactionHistory(state: DashboardUiState, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
+fun TransactionHistory(state: DashboardUiState, onRefresh: () -> Unit, modifier: Modifier = Modifier,
+    form: TransactionFormState = TransactionFormState(), vm: TransactionViewModel? = null,
+    onEdit: (ManualTransaction) -> Unit = {}) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DanaSpacing.ScreenHorizontal),
         verticalArrangement = Arrangement.spacedBy(DanaSpacing.Large)) {
         Text(stringResource(R.string.tx_history), style = MaterialTheme.typography.headlineMedium)
         if (state.refreshing) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text(stringResource(R.string.tx_loading)) }
         if (state.error) Text(stringResource(R.string.tx_read_error), color = MaterialTheme.colorScheme.error)
-        if (state.snapshot != null) TransactionRows(state.snapshot.transactions)
-        OutlinedButton(onClick = onRefresh, enabled = !state.refreshing) { Text(stringResource(R.string.tx_refresh)) }
+        if (form.confirmed && form.original != null) {
+            Text(stringResource(R.string.tx_mutation_saved))
+            form.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+            if (!form.refreshed) Button(onClick = { vm?.retryRefresh() }, enabled = !form.busy) { Text(stringResource(R.string.tx_refresh)) }
+        }
+        if (state.snapshot != null) TransactionRows(state.snapshot.transactions,
+            onEdit = onEdit, onDelete = { vm?.manage(it, deleting = true) },
+            actionsEnabled = vm != null && !form.busy && (!form.confirmed || form.refreshed))
+        OutlinedButton(onClick = onRefresh, enabled = !state.refreshing && !form.busy) { Text(stringResource(R.string.tx_refresh)) }
     }
+    val target = form.original
+    if (form.deleting && target != null && !form.confirmed) AlertDialog(
+        onDismissRequest = { if (!form.busy) vm?.reset() },
+        title = { Text(stringResource(R.string.tx_delete_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(DanaSpacing.Small)) {
+                Text(stringResource(R.string.tx_delete_detail,
+                    stringResource(if (target.type == "income") R.string.tx_income else R.string.tx_expense),
+                    rupiah(target.amount), WalletCatalog.providers.firstOrNull { it.id == target.walletId }?.name ?: target.walletId))
+                form.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                if (form.busy) CircularProgressIndicator()
+            }
+        },
+        confirmButton = { TextButton(onClick = { vm?.delete() }, enabled = !form.busy) { Text(stringResource(R.string.tx_delete)) } },
+        dismissButton = { TextButton(onClick = { vm?.reset() }, enabled = !form.busy) { Text(stringResource(R.string.tx_cancel)) } }
+    )
 }

@@ -18,6 +18,44 @@ fun DocumentSnapshot.toManualTransaction(uid: String): ManualTransaction {
 }
 
 class FirestoreTransactions(private val firestore: FirebaseFirestore, private val auth: FirebaseAuth) {
+    suspend fun mutate(original: ManualTransaction, replacement: ManualTransaction?) {
+        original.validate()
+        replacement?.let {
+            it.validate()
+            require(it.ownerUid == original.ownerUid && it.transactionId == original.transactionId && it.type == original.type)
+        }
+        check(auth.currentUser?.uid == original.ownerUid)
+        val profile = firestore.collection("users").document(original.ownerUid)
+        val reference = profile.collection("transactions").document(original.transactionId)
+        firestore.runTransaction { transaction ->
+            check(auth.currentUser?.uid == original.ownerUid)
+            val existing = transaction.get(reference)
+            val wallet = replacement?.let { transaction.get(profile.collection("wallets").document(it.walletId)) }
+            if (!existing.exists()) {
+                if (replacement != null) throw TransactionConflict()
+            } else {
+                val current = existing.toManualTransaction(original.ownerUid)
+                when {
+                    replacement != null && current == replacement -> Unit
+                    current != original -> throw TransactionConflict()
+                    replacement == null -> transaction.delete(reference)
+                    else -> {
+                        val destination = requireNotNull(wallet)
+                        check(destination.exists() && destination.getBoolean("active") == true && destination.getString("providerId") == replacement.walletId)
+                        // Update mutable fields only; type and createdAt are never rewritten.
+                        transaction.update(reference, mapOf(
+                            "walletId" to replacement.walletId, "amount" to replacement.amount,
+                            "categoryId" to replacement.categoryId,
+                            "occurredAt" to Timestamp(replacement.occurredAtSeconds, replacement.occurredAtNanos),
+                            "note" to replacement.note
+                        ))
+                    }
+                }
+            }
+            Unit
+        }.await()
+    }
+
     suspend fun save(item: ManualTransaction) {
         item.validate()
         check(auth.currentUser?.uid == item.ownerUid)

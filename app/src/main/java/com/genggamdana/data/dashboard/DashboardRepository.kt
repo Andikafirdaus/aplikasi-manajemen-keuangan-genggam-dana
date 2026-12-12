@@ -31,6 +31,8 @@ interface DashboardRepository {
     fun observe(uid: String): Flow<DashboardSnapshot?>
     suspend fun refresh(uid: String)
     suspend fun save(item: com.genggamdana.data.transactions.ManualTransaction) { error("Unavailable") }
+    suspend fun mutate(original: com.genggamdana.data.transactions.ManualTransaction,
+        replacement: com.genggamdana.data.transactions.ManualTransaction?) { error("Unavailable") }
     fun beginSession(uid: String) {}
     fun endSession(uid: String) {}
 }
@@ -42,7 +44,9 @@ fun interface DashboardRemoteSource {
 class CachedDashboardRepository(
     private val dao: DashboardDao,
     private val remote: DashboardRemoteSource,
-    private val writer: (suspend (com.genggamdana.data.transactions.ManualTransaction) -> Unit)? = null
+    private val writer: (suspend (com.genggamdana.data.transactions.ManualTransaction) -> Unit)? = null,
+    private val mutator: (suspend (com.genggamdana.data.transactions.ManualTransaction,
+        com.genggamdana.data.transactions.ManualTransaction?) -> Unit)? = null
 ) : DashboardRepository {
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     private val mutex = kotlinx.coroutines.sync.Mutex()
@@ -64,6 +68,11 @@ class CachedDashboardRepository(
         check(activeUid == item.ownerUid)
         item.validate()
         requireNotNull(writer).invoke(item)
+    }
+    override suspend fun mutate(original: com.genggamdana.data.transactions.ManualTransaction,
+        replacement: com.genggamdana.data.transactions.ManualTransaction?) {
+        check(activeUid == original.ownerUid)
+        requireNotNull(mutator).invoke(original, replacement)
     }
     override fun observe(uid: String): Flow<DashboardSnapshot?> {
         require(uid.isNotBlank())

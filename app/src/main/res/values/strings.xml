@@ -83,4 +83,13 @@
     <string name="category_shopping">Belanja</string>
     <string name="category_bills">Tagihan</string>
     <string name="category_health">Kesehatan</string>
+    <string name="tx_actions">Tindakan</string>
+    <string name="tx_edit">Edit transaksi</string>
+    <string name="tx_delete">Hapus</string>
+    <string name="tx_delete_title">Hapus transaksi?</string>
+    <string name="tx_delete_detail">%1$s • %2$s • %3$s</string>
+    <string name="tx_management_conflict">Transaksi telah berubah atau tidak lagi tersedia. Kembali ke Riwayat dan muat ulang sebelum mencoba lagi.</string>
+    <string name="tx_mutation_error">Perubahan belum dikonfirmasi server. Periksa koneksi dan izin akses, lalu coba lagi. Jika hasil belum pasti, muat ulang Riwayat.</string>
+    <string name="tx_mutation_saved">Perubahan transaksi sudah dikonfirmasi server.</string>
+    <string name="tx_mutation_refresh_error">Perubahan sudah tersimpan di server, tetapi pembaruan daftar gagal. Coba muat ulang saja; perubahan tidak akan dikirim ulang.</string>
 </resources>

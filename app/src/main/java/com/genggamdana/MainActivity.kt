@@ -36,7 +36,8 @@ class MainActivity : ComponentActivity() {
         val dashboardRepository = com.genggamdana.data.dashboard.CachedDashboardRepository(
             com.genggamdana.data.dashboard.DashboardDatabase.getInstance(applicationContext).dashboardDao(),
             com.genggamdana.data.dashboard.FirestoreDashboardSource(FirebaseFirestore.getInstance()),
-            com.genggamdana.data.transactions.FirestoreTransactions(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())::save
+            com.genggamdana.data.transactions.FirestoreTransactions(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())::save,
+            com.genggamdana.data.transactions.FirestoreTransactions(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())::mutate
         )
         setContent {
             val state by authViewModel.state.collectAsStateWithLifecycle()

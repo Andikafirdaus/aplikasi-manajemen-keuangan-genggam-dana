@@ -40,6 +40,8 @@ fun GenggamDanaApp(
 
     var selectedName by rememberSaveable { mutableStateOf(MainDestination.Home.name) }
     val selectedDestination = MainDestination.valueOf(selectedName)
+    val form = transactionViewModel?.state?.collectAsStateWithLifecycle()?.value
+        ?: com.genggamdana.ui.transactions.TransactionFormState()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -52,18 +54,24 @@ fun GenggamDanaApp(
             ) {
                 FloatingPillNavigationBar(
                     selectedDestination = selectedDestination,
-                    onDestinationSelected = { selectedName = it.name }
+                    onDestinationSelected = {
+                        if (!form.busy) {
+                            if (form.original != null && !form.confirmed) transactionViewModel?.reset()
+                            selectedName = it.name
+                        }
+                    }
                 )
             }
         }
     ) { innerPadding ->
         if (selectedDestination == MainDestination.Add) {
-            val form = transactionViewModel?.state?.collectAsStateWithLifecycle()?.value
-                ?: com.genggamdana.ui.transactions.TransactionFormState()
             com.genggamdana.ui.transactions.TransactionEntry(form, dashboardState, transactionViewModel,
                 { selectedName = MainDestination.Transactions.name }, Modifier.padding(innerPadding))
         } else if (selectedDestination == MainDestination.Transactions) {
-            com.genggamdana.ui.transactions.TransactionHistory(dashboardState, onRefreshDashboard, Modifier.padding(innerPadding))
+            com.genggamdana.ui.transactions.TransactionHistory(dashboardState, onRefreshDashboard, Modifier.padding(innerPadding),
+                form, transactionViewModel, onEdit = {
+                    if (transactionViewModel?.manage(it) == true) selectedName = MainDestination.Add.name
+                })
         } else if (selectedDestination == MainDestination.Home) {
             com.genggamdana.ui.dashboard.DashboardScreen(dashboardState, onRefreshDashboard, Modifier.padding(innerPadding))
         } else {
