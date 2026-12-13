@@ -43,6 +43,7 @@ ksp {
 }
 
 dependencies {
+    implementation(libs.mlkit.text.recognition)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)

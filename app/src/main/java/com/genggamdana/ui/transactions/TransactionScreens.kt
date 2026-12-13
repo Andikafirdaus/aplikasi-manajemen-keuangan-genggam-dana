@@ -49,6 +49,13 @@ fun TransactionEntry(state: TransactionFormState, dashboard: DashboardUiState, v
             if (!state.refreshed) Button(onClick = { vm?.retryRefresh() }, enabled = !state.busy) { Text(stringResource(R.string.tx_refresh)) }
             Button(onClick = { vm?.reset(); onHistory() }, enabled = !state.busy && state.refreshed) { Text(stringResource(R.string.tx_history)) }
         } else {
+            if (state.type == "expense") {
+                com.genggamdana.ui.receipts.ReceiptScanSection(
+                    enabled = enabled && state.pending == null && vm != null,
+                    onAmount = { vm?.edit(amount = it.toString()) },
+                    onDate = { date -> vm?.edit(time = date.atTime(time.toLocalTime()).atZone(TransactionMath.jakarta).toInstant()) },
+                    onStore = { vm?.edit(note = it.take(250)) })
+            }
             Text(stringResource(R.string.tx_type), style = MaterialTheme.typography.labelLarge)
             Text(if (state.type == "transfer") "Transfer" else stringResource(if (state.type == "income") R.string.tx_income else R.string.tx_expense))
             Text(if (state.type == "transfer") "Dompet asal" else stringResource(R.string.tx_wallet), style = MaterialTheme.typography.titleMedium)
