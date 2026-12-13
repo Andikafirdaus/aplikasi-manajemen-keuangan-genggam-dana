@@ -54,7 +54,8 @@ class TransactionViewModel(private val uid: String, private val repository: Dash
         if (current.busy || current.confirmed) return
         val item = current.pending ?: try {
             require(snapshot?.uid == uid)
-            require(snapshot!!.wallets.any { it.providerId == current.walletId })
+            require(snapshot!!.wallets.any { it.providerId == current.walletId &&
+                (it.active || it.providerId == current.original?.walletId) })
             val amount = requireNotNull(OnboardingValidation.parseBalance(current.amount))
             ManualTransaction(uid, current.original?.transactionId ?: UUID.randomUUID().toString(), requireNotNull(current.type), current.walletId,
                 amount, current.categoryId, current.time.epochSecond, current.time.nano, current.note).also { it.validate() }

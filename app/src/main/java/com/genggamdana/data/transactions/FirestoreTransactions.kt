@@ -48,7 +48,7 @@ class FirestoreTransactions(private val firestore: FirebaseFirestore, private va
                     replacement == null -> transaction.delete(reference)
                     else -> {
                         val destination = requireNotNull(wallet)
-                        check(destination.exists() && destination.getBoolean("active") == true && destination.getString("providerId") == replacement.walletId)
+                        check(destination.exists() && (destination.getBoolean("active") == true || replacement.walletId == original.walletId) && destination.getString("providerId") == replacement.walletId)
                         // Update mutable fields only; type and createdAt are never rewritten.
                         transaction.update(reference, mapOf(
                             "walletId" to replacement.walletId, "amount" to replacement.amount,

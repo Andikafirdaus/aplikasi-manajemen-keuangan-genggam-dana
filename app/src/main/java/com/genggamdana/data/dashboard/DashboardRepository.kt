@@ -19,6 +19,8 @@ data class DashboardSnapshot(val uid: String, val displayName: String, val walle
     fun validate() {
         require(uid.isNotBlank())
         OnboardingValidation.validate(OnboardingSubmission(displayName, wallets))
+        require(wallets.single { it.providerId == "cash" }.active)
+        require(transactions.all { tx -> wallets.any { it.providerId == tx.walletId } })
         require(transactions.map { it.transactionId }.distinct().size == transactions.size)
         transactions.forEach { require(it.ownerUid == uid); it.validate() }
         totals
@@ -36,6 +38,7 @@ interface DashboardRepository {
     fun categories(uid: String): Flow<List<com.genggamdana.data.categories.CustomCategory>> = kotlinx.coroutines.flow.flowOf(emptyList())
     suspend fun refreshCategories(uid: String) {}
     suspend fun saveCategory(original: com.genggamdana.data.categories.CustomCategory?, desired: com.genggamdana.data.categories.CustomCategory) { error("Unavailable") }
+    suspend fun saveWallet(uid: String, original: InitialWallet?, desired: InitialWallet) { error("Unavailable") }
     fun beginSession(uid: String) {}
     fun endSession(uid: String) {}
 }
@@ -50,7 +53,8 @@ class CachedDashboardRepository(
     private val writer: (suspend (com.genggamdana.data.transactions.ManualTransaction) -> Unit)? = null,
     private val mutator: (suspend (com.genggamdana.data.transactions.ManualTransaction,
         com.genggamdana.data.transactions.ManualTransaction?) -> Unit)? = null,
-    private val categorySource: com.genggamdana.data.categories.FirestoreCategories? = null
+    private val categorySource: com.genggamdana.data.categories.FirestoreCategories? = null,
+    private val walletSource: com.genggamdana.data.wallets.FirestoreWallets? = null
 ) : DashboardRepository {
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     private val mutex = kotlinx.coroutines.sync.Mutex()
@@ -77,6 +81,10 @@ class CachedDashboardRepository(
         replacement: com.genggamdana.data.transactions.ManualTransaction?) {
         check(activeUid == original.ownerUid)
         requireNotNull(mutator).invoke(original, replacement)
+    }
+    override suspend fun saveWallet(uid: String, original: InitialWallet?, desired: InitialWallet) {
+        check(activeUid == uid)
+        requireNotNull(walletSource).save(uid, original, desired)
     }
     override fun categories(uid: String) = dao.observeCategories(uid)
     override suspend fun saveCategory(original: com.genggamdana.data.categories.CustomCategory?, desired: com.genggamdana.data.categories.CustomCategory) {

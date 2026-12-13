@@ -15,13 +15,13 @@ class FirestoreDashboardSource(private val firestore: FirebaseFirestore) : Dashb
         check(profile.getBoolean("onboardingCompleted") == true)
         check(profile.getString("currency") == "IDR")
         val wallets = reference.collection("wallets").get(Source.SERVER).await().documents
-            .filter { it.getBoolean("active") == true }
             .map { document ->
                 val providerId = requireNotNull(document.getString("providerId"))
                 require(providerId == document.id)
                 InitialWallet(providerId,
                     WalletType.entries.single { it.value == document.getString("type") },
-                    requireNotNull(document.get("openingBalance") as? Long))
+                    requireNotNull(document.get("openingBalance") as? Long),
+                    requireNotNull(document.getBoolean("active")))
             }
         val transactions = reference.collection("transactions").get(Source.SERVER).await().documents
             .map { it.toManualTransaction(uid) }

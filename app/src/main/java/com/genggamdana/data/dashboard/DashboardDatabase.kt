@@ -11,7 +11,8 @@ import kotlinx.coroutines.flow.map
 data class CachedProfile(@PrimaryKey val uid: String, val displayName: String)
 
 @Entity(tableName = "dashboard_wallets", primaryKeys = ["uid", "providerId"])
-data class CachedWallet(val uid: String, val providerId: String, val type: String, val openingBalance: Long)
+data class CachedWallet(val uid: String, val providerId: String, val type: String, val openingBalance: Long,
+    @ColumnInfo(defaultValue = "1") val active: Boolean = true)
 
 data class CachedDashboard(
     @Embedded val profile: CachedProfile,
@@ -28,7 +29,7 @@ abstract class DashboardDao {
     fun observeSnapshot(uid: String): Flow<DashboardSnapshot?> = observe(uid).map { cached ->
         cached?.let {
             DashboardSnapshot(it.profile.uid, it.profile.displayName, it.wallets.sortedBy { wallet -> wallet.providerId }.map { wallet ->
-                InitialWallet(wallet.providerId, WalletType.entries.single { type -> type.value == wallet.type }, wallet.openingBalance)
+                InitialWallet(wallet.providerId, WalletType.entries.single { type -> type.value == wallet.type }, wallet.openingBalance, wallet.active)
             }, it.transactions.sortedWith(compareByDescending<com.genggamdana.data.transactions.ManualTransaction> { tx -> tx.occurredAtSeconds }
                 .thenByDescending { tx -> tx.occurredAtNanos }.thenBy { tx -> tx.transactionId }))
                 .also { snapshot -> snapshot.validate() }
@@ -82,13 +83,13 @@ abstract class DashboardDao {
         snapshot.validate()
         deleteWallets(snapshot.uid)
         putProfile(CachedProfile(snapshot.uid, snapshot.displayName))
-        putWallets(snapshot.wallets.map { CachedWallet(snapshot.uid, it.providerId, it.type.value, it.openingBalance) })
+        putWallets(snapshot.wallets.map { CachedWallet(snapshot.uid, it.providerId, it.type.value, it.openingBalance, it.active) })
         deleteTransactions(snapshot.uid)
         putTransactions(snapshot.transactions)
     }
 }
 
-@Database(entities = [CachedProfile::class, CachedWallet::class, com.genggamdana.data.transactions.ManualTransaction::class, com.genggamdana.data.categories.CustomCategory::class], version = 3, exportSchema = true)
+@Database(entities = [CachedProfile::class, CachedWallet::class, com.genggamdana.data.transactions.ManualTransaction::class, com.genggamdana.data.categories.CustomCategory::class], version = 4, exportSchema = true)
 abstract class DashboardDatabase : RoomDatabase() {
     abstract fun dashboardDao(): DashboardDao
 
@@ -103,11 +104,16 @@ abstract class DashboardDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `cached_categories` (`ownerUid` TEXT NOT NULL, `categoryId` TEXT NOT NULL, `name` TEXT NOT NULL, `type` TEXT NOT NULL, `archived` INTEGER NOT NULL, PRIMARY KEY(`ownerUid`, `categoryId`))")
             }
         }
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `dashboard_wallets` ADD COLUMN `active` INTEGER NOT NULL DEFAULT 1")
+            }
+        }
         @Volatile private var instance: DashboardDatabase? = null
 
         fun getInstance(context: Context): DashboardDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, DashboardDatabase::class.java, "dashboard-cache.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
     }
 }

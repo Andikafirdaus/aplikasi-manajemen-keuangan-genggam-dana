@@ -96,7 +96,15 @@ fun DashboardScreen(state: DashboardUiState, onRefresh: () -> Unit, modifier: Mo
                 MonthlySummary(stringResource(R.string.tx_month_expense), "↗", amount(TransactionMath.monthly(snapshot.transactions, "expense")), false, Modifier.weight(1f))
             }
             Text("Sumber dana aktif", style = MaterialTheme.typography.titleLarge)
-            snapshot.wallets.forEach { wallet ->
+            snapshot.wallets.filter { !it.active && snapshot.walletBalance(it.providerId) != 0L }.takeIf { it.isNotEmpty() }?.let { archived ->
+                DanaCard(Modifier.fillMaxWidth()) {
+                    Text("Termasuk saldo sumber dana arsip", style = MaterialTheme.typography.titleMedium)
+                    archived.forEach { wallet ->
+                        Text(WalletCatalog.providers.single { it.id == wallet.providerId }.name + ": " + amount(snapshot.walletBalance(wallet.providerId)))
+                    }
+                }
+            }
+            snapshot.wallets.filter { it.active }.forEach { wallet ->
                 DanaCard(Modifier.fillMaxWidth().testTag("dashboard_wallet_${wallet.providerId}")) {
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(DanaSpacing.Medium)) {

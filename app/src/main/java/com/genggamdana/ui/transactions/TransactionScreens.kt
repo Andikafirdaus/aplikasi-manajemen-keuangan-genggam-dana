@@ -25,16 +25,10 @@ private val dateFormat = DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm 'WIB'",
 @Composable
 fun TransactionEntry(state: TransactionFormState, dashboard: DashboardUiState, vm: TransactionViewModel?,
     onHistory: () -> Unit, modifier: Modifier = Modifier,
-    categories: com.genggamdana.ui.categories.CategoryUiState = com.genggamdana.ui.categories.CategoryUiState()) {
+    categories: com.genggamdana.ui.categories.CategoryUiState = com.genggamdana.ui.categories.CategoryUiState(),
+    onBack: () -> Unit) {
     val context = LocalContext.current
     val enabled = !state.busy && (state.pending == null || state.original != null)
-    val cancel = {
-        if (!state.busy) {
-            if (!state.confirmed || state.refreshed) vm?.reset()
-            if (state.original != null) onHistory()
-        }
-    }
-    androidx.activity.compose.BackHandler(enabled = state.original != null) { cancel() }
     val time = state.time.atZone(TransactionMath.jakarta)
     Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(DanaSpacing.ScreenHorizontal),
         verticalArrangement = Arrangement.spacedBy(DanaSpacing.Medium)) {
@@ -52,13 +46,13 @@ fun TransactionEntry(state: TransactionFormState, dashboard: DashboardUiState, v
             Text(stringResource(R.string.tx_type), style = MaterialTheme.typography.labelLarge)
             Text(stringResource(if (state.type == "income") R.string.tx_income else R.string.tx_expense))
             Text(stringResource(R.string.tx_wallet), style = MaterialTheme.typography.titleMedium)
-            val wallets = dashboard.snapshot?.wallets.orEmpty()
+            val wallets = dashboard.snapshot?.wallets.orEmpty().filter { it.active || it.providerId == state.original?.walletId }
             if (wallets.isEmpty()) Text(stringResource(R.string.tx_no_wallet))
             wallets.forEach { wallet ->
                 Row {
                     RadioButton(selected = state.walletId == wallet.providerId, enabled = enabled,
                         onClick = { vm?.edit(wallet = wallet.providerId) })
-                    Text(WalletCatalog.providers.single { it.id == wallet.providerId }.name, modifier = Modifier.padding(top = DanaSpacing.Medium))
+                    Text(WalletCatalog.providers.single { it.id == wallet.providerId }.name + if (!wallet.active) " (Arsip)" else "", modifier = Modifier.padding(top = DanaSpacing.Medium))
                 }
             }
             OpeningBalanceField(WalletProvider("transaction", stringResource(R.string.tx_amount), WalletType.Cash),
@@ -102,12 +96,9 @@ fun TransactionEntry(state: TransactionFormState, dashboard: DashboardUiState, v
             if (state.busy) CircularProgressIndicator()
             Button(onClick = { vm?.save(dashboard.snapshot) }, enabled = !state.busy && vm != null,
                 modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.tx_save)) }
-            if (state.pending == null || state.original != null) TextButton(onClick = cancel, enabled = !state.busy) {
-                Text(stringResource(if (state.original != null) R.string.tx_cancel else R.string.tx_back))
-            }
         }
     }
-    if (state.warning) AlertDialog(onDismissRequest = { vm?.dismissWarning() },
+    if (state.warning) AlertDialog(onDismissRequest = onBack,
         title = { Text(stringResource(R.string.tx_warning_title)) }, text = { Text(stringResource(R.string.tx_warning_message)) },
         confirmButton = { TextButton(onClick = { vm?.save(dashboard.snapshot, true) }) { Text(stringResource(R.string.tx_confirm)) } },
         dismissButton = { TextButton(onClick = { vm?.dismissWarning() }) { Text(stringResource(R.string.tx_cancel)) } })

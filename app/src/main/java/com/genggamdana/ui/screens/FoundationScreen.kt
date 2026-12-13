@@ -24,7 +24,8 @@ fun FoundationScreen(
     destination: MainDestination,
     modifier: Modifier = Modifier,
     onSignOut: () -> Unit = {},
-    onManageCategories: () -> Unit = {}
+    onManageCategories: () -> Unit = {},
+    onManageWallets: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -43,6 +44,8 @@ fun FoundationScreen(
             modifier = Modifier.testTag("screen_title")
         )
         if (destination == MainDestination.Profile) {
+            DanaPrimaryButton(text = "Kelola Sumber Dana", onClick = onManageWallets,
+                modifier = Modifier.fillMaxWidth())
             DanaPrimaryButton(text = stringResource(R.string.categories_manage), onClick = onManageCategories,
                 modifier = Modifier.fillMaxWidth())
             DanaPrimaryButton(

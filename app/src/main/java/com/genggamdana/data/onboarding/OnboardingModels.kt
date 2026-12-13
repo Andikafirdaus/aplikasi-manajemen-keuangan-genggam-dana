@@ -32,7 +32,7 @@ data class OnboardingDraft(
     val wallets: List<WalletProvider> get() = WalletCatalog.providers.filter { it.id in selected }
 }
 
-data class InitialWallet(val providerId: String, val type: WalletType, val openingBalance: Long)
+data class InitialWallet(val providerId: String, val type: WalletType, val openingBalance: Long, val active: Boolean = true)
 data class OnboardingSubmission(val displayName: String, val wallets: List<InitialWallet>)
 data class BalanceTotals(val digital: Long, val cash: Long, val overall: Long)
 

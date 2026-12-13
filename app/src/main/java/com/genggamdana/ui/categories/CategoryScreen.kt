@@ -21,7 +21,6 @@ fun categoryName(type: String, id: String, items: List<CustomCategory>): String 
 
 @Composable
 fun CategoryScreen(state: CategoryUiState, vm: CategoryViewModel?, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    androidx.activity.compose.BackHandler { if (!state.busy && !state.loading) onBack() }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DanaSpacing.ScreenHorizontal),
         verticalArrangement = Arrangement.spacedBy(DanaSpacing.Medium)) {
         Text(stringResource(R.string.categories_manage), style = MaterialTheme.typography.headlineMedium)
@@ -45,11 +44,16 @@ fun CategoryScreen(state: CategoryUiState, vm: CategoryViewModel?, onBack: () ->
                 }
             }
         }
-        TextButton(onClick = onBack, enabled = !state.busy && !state.loading) { Text(stringResource(R.string.tx_back)) }
     }
     if (state.editing || state.archiveTarget != null) AlertDialog(
-        onDismissRequest = { vm?.cancel() },
-        title = { Text(stringResource(if (state.archiveTarget != null) R.string.categories_archive else R.string.categories_manage)) },
+        onDismissRequest = onBack,
+        title = {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                com.genggamdana.ui.components.DanaBackButton(onBack,
+                    enabled = !state.busy && !state.loading && state.pending == null && !state.confirmed)
+                Text(stringResource(if (state.archiveTarget != null) R.string.categories_archive else R.string.categories_manage))
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(DanaSpacing.Small)) {
                 if (state.archiveTarget != null) Text(stringResource(R.string.categories_archive_message, state.archiveTarget.name))
