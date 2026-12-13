@@ -90,6 +90,25 @@ service cloud.firestore {
 
       allow list, update, delete: if false;
 
+      match /budgets/{monthId} {
+        function validBudget() {
+          let d = request.resource.data;
+          return monthId.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+            && !monthId.matches('^0000-.*$')
+            && d.keys().hasAll(['limitAmount', 'createdAt', 'updatedAt'])
+            && d.keys().hasOnly(['limitAmount', 'createdAt', 'updatedAt'])
+            && d.limitAmount is int && d.limitAmount > 0
+            && d.createdAt is timestamp && d.updatedAt is timestamp
+            && d.updatedAt == request.time;
+        }
+        allow get, list: if owns(uid);
+        allow create: if owns(uid) && validBudget()
+          && request.resource.data.createdAt == request.time;
+        allow update: if owns(uid) && validBudget()
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if owns(uid);
+      }
+
       match /categories/{categoryId} {
         function validCategory() {
           let d = request.resource.data;

@@ -32,7 +32,9 @@ import com.genggamdana.ui.theme.DanaSpacing
 
 @Composable
 fun DashboardScreen(state: DashboardUiState, onRefresh: () -> Unit, modifier: Modifier = Modifier,
-    categories: com.genggamdana.ui.categories.CategoryUiState = com.genggamdana.ui.categories.CategoryUiState()) {
+    categories: com.genggamdana.ui.categories.CategoryUiState = com.genggamdana.ui.categories.CategoryUiState(),
+    budgets: com.genggamdana.ui.budgets.BudgetUiState = com.genggamdana.ui.budgets.BudgetUiState(),
+    onBudget: () -> Unit = {}) {
     var balancesVisible by rememberSaveable(state.uid) { mutableStateOf(true) }
     val amount: (Long) -> String = { if (balancesVisible) rupiah(it) else "••••••" }
     val snapshot = state.snapshot
@@ -135,7 +137,13 @@ fun DashboardScreen(state: DashboardUiState, onRefresh: () -> Unit, modifier: Mo
                 else "Pembaruan gagal. Saldo cache mungkin belum terbaru.",
                 color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("dashboard_error"))
         }
-        EmptyDashboardSection("Anggaran", "Belum ada anggaran")
+        Text("Anggaran bulan berjalan", style = MaterialTheme.typography.titleLarge)
+        val budgetMonth = java.time.YearMonth.now(TransactionMath.jakarta)
+        com.genggamdana.ui.budgets.BudgetSummary(budgets, state, budgetMonth, balancesVisible)
+        OutlinedButton(onClick = onBudget, modifier = Modifier.fillMaxWidth()) {
+            Text(if (budgets.items.any { it.monthId == budgetMonth.toString() }) "Kelola anggaran"
+                else if (budgets.loaded && !budgets.loading && !budgets.syncError && budgets.error == null) "Atur anggaran" else "Buka anggaran")
+        }
         Text(stringResource(R.string.tx_recent), style = MaterialTheme.typography.titleLarge)
         if (snapshot != null) TransactionRows(snapshot.transactions.take(5), balancesVisible, categories = categories.items)
         if (categories.error != null) Text(stringResource(R.string.categories_load_error), color = MaterialTheme.colorScheme.error)

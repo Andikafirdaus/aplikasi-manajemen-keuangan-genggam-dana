@@ -40,6 +40,9 @@ interface DashboardRepository {
     suspend fun refreshCategories(uid: String) {}
     suspend fun saveCategory(original: com.genggamdana.data.categories.CustomCategory?, desired: com.genggamdana.data.categories.CustomCategory) { error("Unavailable") }
     suspend fun saveWallet(uid: String, original: InitialWallet?, desired: InitialWallet) { error("Unavailable") }
+    fun budgets(uid: String): Flow<List<com.genggamdana.data.budgets.MonthlyBudget>> = kotlinx.coroutines.flow.flowOf(emptyList())
+    suspend fun refreshBudgets(uid: String) { error("Unavailable") }
+    suspend fun saveBudget(uid: String, monthId: String, limit: Long?) { error("Unavailable") }
     fun beginSession(uid: String) {}
     fun endSession(uid: String) {}
 }
@@ -55,7 +58,8 @@ class CachedDashboardRepository(
     private val mutator: (suspend (com.genggamdana.data.transactions.ManualTransaction,
         com.genggamdana.data.transactions.ManualTransaction?) -> Unit)? = null,
     private val categorySource: com.genggamdana.data.categories.FirestoreCategories? = null,
-    private val walletSource: com.genggamdana.data.wallets.FirestoreWallets? = null
+    private val walletSource: com.genggamdana.data.wallets.FirestoreWallets? = null,
+    private val budgetSource: com.genggamdana.data.budgets.FirestoreBudgets? = null
 ) : DashboardRepository {
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     private val mutex = kotlinx.coroutines.sync.Mutex()
@@ -86,6 +90,23 @@ class CachedDashboardRepository(
     override suspend fun saveWallet(uid: String, original: InitialWallet?, desired: InitialWallet) {
         check(activeUid == uid)
         requireNotNull(walletSource).save(uid, original, desired)
+    }
+    override fun budgets(uid: String) = dao.observeBudgets(uid)
+    override suspend fun saveBudget(uid: String, monthId: String, limit: Long?) {
+        check(activeUid == uid)
+        requireNotNull(budgetSource).save(uid, monthId, limit)
+    }
+    override suspend fun refreshBudgets(uid: String) {
+        val token = generation
+        cleanup?.join()
+        check(activeUid == uid && token == generation)
+        // Network work is independent of the dashboard mutex: a budget failure must not block balances.
+        val items = requireNotNull(budgetSource).load(uid)
+        mutex.lock()
+        try {
+            check(activeUid == uid && token == generation)
+            dao.replaceBudgets(uid, items)
+        } finally { mutex.unlock() }
     }
     override fun categories(uid: String) = dao.observeCategories(uid)
     override suspend fun saveCategory(original: com.genggamdana.data.categories.CustomCategory?, desired: com.genggamdana.data.categories.CustomCategory) {

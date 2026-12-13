@@ -67,7 +67,17 @@ fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -
                     }
                 })[com.genggamdana.ui.wallets.WalletViewModel::class.java]
             }
+            val budgetVm = remember(store, dashboardRepository, uid) {
+                ViewModelProvider(store, object : ViewModelProvider.Factory {
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                        require(modelClass.isAssignableFrom(com.genggamdana.ui.budgets.BudgetViewModel::class.java))
+                        @Suppress("UNCHECKED_CAST")
+                        return com.genggamdana.ui.budgets.BudgetViewModel(uid, dashboardRepository) as T
+                    }
+                })[com.genggamdana.ui.budgets.BudgetViewModel::class.java]
+            }
             GenggamDanaApp(isAuthenticated = true, onSignOut = onLogout,
+                budgetViewModel = budgetVm,
                 walletViewModel = walletVm,
                 categoryViewModel = categoryVm,
                 transactionViewModel = transactionVm,

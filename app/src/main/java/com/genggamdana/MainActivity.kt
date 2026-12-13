@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
             com.genggamdana.data.transactions.FirestoreTransactions(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())::save,
             com.genggamdana.data.transactions.FirestoreTransactions(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())::mutate,
             com.genggamdana.data.categories.FirestoreCategories(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance()),
-            com.genggamdana.data.wallets.FirestoreWallets(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())
+            com.genggamdana.data.wallets.FirestoreWallets(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance()),
+            com.genggamdana.data.budgets.FirestoreBudgets(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())
         )
         setContent {
             val state by authViewModel.state.collectAsStateWithLifecycle()

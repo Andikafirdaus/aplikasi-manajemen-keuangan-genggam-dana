@@ -30,7 +30,8 @@ fun GenggamDanaApp(
     onRefreshDashboard: () -> Unit = {},
     transactionViewModel: com.genggamdana.ui.transactions.TransactionViewModel? = null,
     categoryViewModel: com.genggamdana.ui.categories.CategoryViewModel? = null,
-    walletViewModel: com.genggamdana.ui.wallets.WalletViewModel? = null
+    walletViewModel: com.genggamdana.ui.wallets.WalletViewModel? = null,
+    budgetViewModel: com.genggamdana.ui.budgets.BudgetViewModel? = null
 ) {
     // AuthRoot only opens this shell after server-side account authorization.
     if (!isAuthenticated) {
@@ -52,10 +53,14 @@ fun GenggamDanaApp(
         ?: com.genggamdana.ui.wallets.WalletUiState()
     var managingWallets by rememberSaveable { mutableStateOf(false) }
     var managingCategories by rememberSaveable { mutableStateOf(false) }
-    val refreshAll = { onRefreshDashboard(); categoryViewModel?.refresh(); Unit }
+    val budgets = budgetViewModel?.state?.collectAsStateWithLifecycle()?.value
+        ?: com.genggamdana.ui.budgets.BudgetUiState()
+    var managingBudget by rememberSaveable { mutableStateOf(false) }
+    val refreshAll = { onRefreshDashboard(); categoryViewModel?.refresh(); budgetViewModel?.refresh(); Unit }
     val transactionFormOpen = selectedDestination == MainDestination.Add && form.type != null
     val transactionDialogOpen = selectedDestination == MainDestination.Transactions && form.deleting && !form.confirmed
     val backEnabled = when {
+        managingBudget -> !budgets.busy
         transactionFormOpen -> !form.busy && (!form.confirmed || form.refreshed) &&
             (form.pending == null || form.original != null || form.refreshed)
         transactionDialogOpen -> !form.busy
@@ -66,6 +71,10 @@ fun GenggamDanaApp(
     }
     val navigateBack: () -> Unit = {
         when {
+            managingBudget -> if (backEnabled) {
+                if (!budgets.pending && (budgets.editing || budgets.deleting)) budgetViewModel?.cancel()
+                else managingBudget = false
+            }
             transactionFormOpen && form.warning -> transactionViewModel?.dismissWarning()
             transactionFormOpen -> {
                 if (backEnabled) {
@@ -91,14 +100,14 @@ fun GenggamDanaApp(
         }
     }
     androidx.activity.compose.BackHandler(
-        enabled = selectedDestination != MainDestination.Home,
+        enabled = managingBudget || selectedDestination != MainDestination.Home,
         onBack = navigateBack
     )
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            if (transactionFormOpen ||
+            if (managingBudget || transactionFormOpen ||
                 (selectedDestination == MainDestination.Profile && (managingWallets || managingCategories))) {
                 androidx.compose.foundation.layout.Row(
                     Modifier.fillMaxWidth().statusBarsPadding()
@@ -116,7 +125,9 @@ fun GenggamDanaApp(
                 FloatingPillNavigationBar(
                     selectedDestination = selectedDestination,
                     onDestinationSelected = {
-                        if (!form.busy && !categories.busy && !wallets.busy && wallets.pending == null) {
+                        if (!form.busy && !categories.busy && !wallets.busy && wallets.pending == null && !budgets.busy) {
+                            managingBudget = false
+                            budgetViewModel?.cancel()
                             managingWallets = false
                             walletViewModel?.cancel()
                             managingCategories = false
@@ -128,7 +139,10 @@ fun GenggamDanaApp(
             }
         }
     ) { innerPadding ->
-        if (selectedDestination == MainDestination.Add) {
+        if (managingBudget) {
+            com.genggamdana.ui.budgets.BudgetScreen(budgets, dashboardState, budgetViewModel,
+                navigateBack, onRefreshDashboard, Modifier.padding(innerPadding))
+        } else if (selectedDestination == MainDestination.Add) {
             com.genggamdana.ui.transactions.TransactionEntry(form, dashboardState, transactionViewModel,
                 { selectedName = MainDestination.Transactions.name }, Modifier.padding(innerPadding), categories,
                 onBack = navigateBack)
@@ -138,7 +152,11 @@ fun GenggamDanaApp(
                     if (transactionViewModel?.manage(it) == true) selectedName = MainDestination.Add.name
                 })
         } else if (selectedDestination == MainDestination.Home) {
-            com.genggamdana.ui.dashboard.DashboardScreen(dashboardState, refreshAll, Modifier.padding(innerPadding), categories)
+            com.genggamdana.ui.dashboard.DashboardScreen(dashboardState, refreshAll, Modifier.padding(innerPadding), categories,
+                budgets = budgets, onBudget = {
+                    budgetViewModel?.select(java.time.YearMonth.now(com.genggamdana.data.transactions.TransactionMath.jakarta))
+                    managingBudget = true
+                })
         } else if (selectedDestination == MainDestination.Statistics) {
             com.genggamdana.ui.statistics.MonthlyStatisticsScreen(dashboardState, categories, refreshAll, Modifier.padding(innerPadding))
         } else if (selectedDestination == MainDestination.Profile && managingWallets) {

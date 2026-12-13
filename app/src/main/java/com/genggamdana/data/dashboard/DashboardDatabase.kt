@@ -70,8 +70,25 @@ abstract class DashboardDao {
         putCategories(items)
     }
 
+    @Query("SELECT * FROM cached_budgets WHERE ownerUid = :uid ORDER BY monthId")
+    abstract fun observeBudgets(uid: String): Flow<List<com.genggamdana.data.budgets.MonthlyBudget>>
+
+    @Query("DELETE FROM cached_budgets WHERE ownerUid = :uid")
+    abstract suspend fun deleteBudgets(uid: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun putBudgets(items: List<com.genggamdana.data.budgets.MonthlyBudget>)
+
+    @Transaction
+    open suspend fun replaceBudgets(uid: String, items: List<com.genggamdana.data.budgets.MonthlyBudget>) {
+        items.forEach { require(it.ownerUid == uid); it.validate() }
+        deleteBudgets(uid)
+        putBudgets(items)
+    }
+
     @Transaction
     open suspend fun clear(uid: String) {
+        deleteBudgets(uid)
         deleteCategories(uid)
         deleteTransactions(uid)
         deleteWallets(uid)
@@ -89,7 +106,7 @@ abstract class DashboardDao {
     }
 }
 
-@Database(entities = [CachedProfile::class, CachedWallet::class, com.genggamdana.data.transactions.ManualTransaction::class, com.genggamdana.data.categories.CustomCategory::class], version = 5, exportSchema = true)
+@Database(entities = [CachedProfile::class, CachedWallet::class, com.genggamdana.data.transactions.ManualTransaction::class, com.genggamdana.data.categories.CustomCategory::class, com.genggamdana.data.budgets.MonthlyBudget::class], version = 6, exportSchema = true)
 abstract class DashboardDatabase : RoomDatabase() {
     abstract fun dashboardDao(): DashboardDao
 
@@ -114,11 +131,16 @@ abstract class DashboardDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `cached_transactions` ADD COLUMN `destinationWalletId` TEXT")
             }
         }
+        val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `cached_budgets` (`ownerUid` TEXT NOT NULL, `monthId` TEXT NOT NULL, `limitAmount` INTEGER NOT NULL, PRIMARY KEY(`ownerUid`, `monthId`))")
+            }
+        }
         @Volatile private var instance: DashboardDatabase? = null
 
         fun getInstance(context: Context): DashboardDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, DashboardDatabase::class.java, "dashboard-cache.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
         }
     }
 }
