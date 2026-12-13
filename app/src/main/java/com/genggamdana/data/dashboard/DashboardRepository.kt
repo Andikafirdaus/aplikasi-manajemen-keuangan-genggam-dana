@@ -20,7 +20,8 @@ data class DashboardSnapshot(val uid: String, val displayName: String, val walle
         require(uid.isNotBlank())
         OnboardingValidation.validate(OnboardingSubmission(displayName, wallets))
         require(wallets.single { it.providerId == "cash" }.active)
-        require(transactions.all { tx -> wallets.any { it.providerId == tx.walletId } })
+        require(transactions.all { tx -> wallets.any { it.providerId == tx.walletId } &&
+            (tx.destinationWalletId == null || wallets.any { it.providerId == tx.destinationWalletId }) })
         require(transactions.map { it.transactionId }.distinct().size == transactions.size)
         transactions.forEach { require(it.ownerUid == uid); it.validate() }
         totals

@@ -13,8 +13,8 @@ fun DocumentSnapshot.toManualTransaction(uid: String): ManualTransaction {
     val time = requireNotNull(getTimestamp("occurredAt"))
     requireNotNull(getTimestamp("createdAt"))
     return ManualTransaction(uid, id, requireNotNull(getString("type")), requireNotNull(getString("walletId")),
-        requireNotNull(get("amount") as? Long), requireNotNull(getString("categoryId")),
-        time.seconds, time.nanoseconds, requireNotNull(getString("note"))).also { it.validate() }
+        requireNotNull(get("amount") as? Long), if (getString("type") == "transfer") "" else requireNotNull(getString("categoryId")),
+        time.seconds, time.nanoseconds, requireNotNull(getString("note")), getString("destinationWalletId")).also { it.validate() }
 }
 
 class FirestoreTransactions(private val firestore: FirebaseFirestore, private val auth: FirebaseAuth) {
@@ -31,6 +31,9 @@ class FirestoreTransactions(private val firestore: FirebaseFirestore, private va
             check(auth.currentUser?.uid == original.ownerUid)
             val existing = transaction.get(reference)
             val wallet = replacement?.let { transaction.get(profile.collection("wallets").document(it.walletId)) }
+            val transferDestination = replacement?.destinationWalletId?.let {
+                transaction.get(profile.collection("wallets").document(it))
+            }
             val category = replacement?.takeIf { it.categoryId.startsWith("custom_") }?.let {
                 transaction.get(profile.collection("categories").document(it.categoryId))
             }
@@ -49,13 +52,19 @@ class FirestoreTransactions(private val firestore: FirebaseFirestore, private va
                     else -> {
                         val destination = requireNotNull(wallet)
                         check(destination.exists() && (destination.getBoolean("active") == true || replacement.walletId == original.walletId) && destination.getString("providerId") == replacement.walletId)
+                        if (replacement.type == "transfer") {
+                            val target = requireNotNull(transferDestination)
+                            check(target.exists() && target.getString("providerId") == replacement.destinationWalletId &&
+                                (target.getBoolean("active") == true || replacement.destinationWalletId == original.destinationWalletId))
+                        }
                         // Update mutable fields only; type and createdAt are never rewritten.
-                        transaction.update(reference, mapOf(
+                        val fields = mutableMapOf<String, Any>(
                             "walletId" to replacement.walletId, "amount" to replacement.amount,
-                            "categoryId" to replacement.categoryId,
                             "occurredAt" to Timestamp(replacement.occurredAtSeconds, replacement.occurredAtNanos),
-                            "note" to replacement.note
-                        ))
+                            "note" to replacement.note)
+                        if (replacement.type == "transfer") fields["destinationWalletId"] = requireNotNull(replacement.destinationWalletId)
+                        else fields["categoryId"] = replacement.categoryId
+                        transaction.update(reference, fields)
                     }
                 }
             }
@@ -73,17 +82,24 @@ class FirestoreTransactions(private val firestore: FirebaseFirestore, private va
             check(auth.currentUser?.uid == item.ownerUid)
             val existing = transaction.get(reference)
             val wallet = transaction.get(walletReference)
+            val transferDestination = item.destinationWalletId?.let { transaction.get(profile.collection("wallets").document(it)) }
             val category = if (item.categoryId.startsWith("custom_")) transaction.get(profile.collection("categories").document(item.categoryId)) else null
             if (existing.exists()) {
                 if (existing.toManualTransaction(item.ownerUid) != item) throw TransactionConflict()
             } else {
                 if (category != null) check(category.exists() && category.getString("type") == item.type && category.getBoolean("archived") == false)
                 check(wallet.exists() && wallet.getBoolean("active") == true && wallet.getString("providerId") == item.walletId)
-                transaction.set(reference, mapOf(
+                if (item.type == "transfer") {
+                    val target = requireNotNull(transferDestination)
+                    check(target.exists() && target.getBoolean("active") == true && target.getString("providerId") == item.destinationWalletId)
+                }
+                val fields = mutableMapOf<String, Any>(
                     "type" to item.type, "walletId" to item.walletId, "amount" to item.amount,
-                    "categoryId" to item.categoryId, "occurredAt" to Timestamp(item.occurredAtSeconds, item.occurredAtNanos),
-                    "note" to item.note, "createdAt" to FieldValue.serverTimestamp()
-                ))
+                    "occurredAt" to Timestamp(item.occurredAtSeconds, item.occurredAtNanos),
+                    "note" to item.note, "createdAt" to FieldValue.serverTimestamp())
+                if (item.type == "transfer") fields["destinationWalletId"] = requireNotNull(item.destinationWalletId)
+                else fields["categoryId"] = item.categoryId
+                transaction.set(reference, fields)
             }
             Unit
         }.await()

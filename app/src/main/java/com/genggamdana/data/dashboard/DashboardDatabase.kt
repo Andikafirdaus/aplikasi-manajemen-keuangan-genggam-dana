@@ -89,7 +89,7 @@ abstract class DashboardDao {
     }
 }
 
-@Database(entities = [CachedProfile::class, CachedWallet::class, com.genggamdana.data.transactions.ManualTransaction::class, com.genggamdana.data.categories.CustomCategory::class], version = 4, exportSchema = true)
+@Database(entities = [CachedProfile::class, CachedWallet::class, com.genggamdana.data.transactions.ManualTransaction::class, com.genggamdana.data.categories.CustomCategory::class], version = 5, exportSchema = true)
 abstract class DashboardDatabase : RoomDatabase() {
     abstract fun dashboardDao(): DashboardDao
 
@@ -109,11 +109,16 @@ abstract class DashboardDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `dashboard_wallets` ADD COLUMN `active` INTEGER NOT NULL DEFAULT 1")
             }
         }
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `cached_transactions` ADD COLUMN `destinationWalletId` TEXT")
+            }
+        }
         @Volatile private var instance: DashboardDatabase? = null
 
         fun getInstance(context: Context): DashboardDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, DashboardDatabase::class.java, "dashboard-cache.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
         }
     }
 }

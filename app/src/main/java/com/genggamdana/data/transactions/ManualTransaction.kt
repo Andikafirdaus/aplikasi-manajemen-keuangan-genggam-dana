@@ -25,13 +25,20 @@ data class ManualTransaction(
     val categoryId: String,
     val occurredAtSeconds: Long,
     val occurredAtNanos: Int = 0,
-    val note: String = ""
+    val note: String = "",
+    val destinationWalletId: String? = null
 ) {
     fun validate() {
         require(ownerUid.isNotBlank() && transactionId.isNotBlank())
-        require(type == "income" || type == "expense")
+        require(type in listOf("income", "expense", "transfer"))
         require(amount > 0 && walletId.isNotBlank() && '/' !in walletId)
-        require(categoryId in TransactionCategories.forType(type) || com.genggamdana.data.categories.CustomCategory.validId(categoryId))
+        if (type == "transfer") {
+            require(categoryId.isEmpty())
+            require(!destinationWalletId.isNullOrBlank() && '/' !in destinationWalletId && destinationWalletId != walletId)
+        } else {
+            require(destinationWalletId == null)
+            require(categoryId in TransactionCategories.forType(type) || com.genggamdana.data.categories.CustomCategory.validId(categoryId))
+        }
         require(note.length <= 250)
         require(occurredAtNanos in 0..999999999)
         require(occurredAtSeconds in -62135596800L..253402300799L)
@@ -43,8 +50,13 @@ data class ManualTransaction(
 object TransactionMath {
     val jakarta: ZoneId = ZoneId.of("Asia/Jakarta")
     fun balance(opening: Long, walletId: String, transactions: List<ManualTransaction>): Long =
-        transactions.filter { it.walletId == walletId }.fold(BigInteger.valueOf(opening)) { total, item ->
-            if (item.type == "income") total + BigInteger.valueOf(item.amount) else total - BigInteger.valueOf(item.amount)
+        transactions.fold(BigInteger.valueOf(opening)) { total, item ->
+            val amount = BigInteger.valueOf(item.amount)
+            when {
+                item.walletId == walletId -> if (item.type == "income") total + amount else total - amount
+                item.type == "transfer" && item.destinationWalletId == walletId -> total + amount
+                else -> total
+            }
         }.longValueExact()
 
     fun monthly(transactions: List<ManualTransaction>, type: String, now: Instant = Instant.now()): Long {

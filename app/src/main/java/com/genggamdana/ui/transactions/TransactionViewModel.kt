@@ -22,7 +22,8 @@ data class TransactionFormState(
     val pending: ManualTransaction? = null, val busy: Boolean = false,
     val confirmed: Boolean = false, val refreshed: Boolean = false,
     val warning: Boolean = false, val error: Int? = null,
-    val original: ManualTransaction? = null, val deleting: Boolean = false
+    val original: ManualTransaction? = null, val deleting: Boolean = false,
+    val destinationWalletId: String = ""
 )
 
 class TransactionViewModel(private val uid: String, private val repository: DashboardRepository) : ViewModel() {
@@ -31,21 +32,22 @@ class TransactionViewModel(private val uid: String, private val repository: Dash
 
     fun start(type: String) {
         if (state.value.pending != null || state.value.busy) return
-        mutableState.value = TransactionFormState(type = type, categoryId = TransactionCategories.forType(type).keys.first())
+        mutableState.value = TransactionFormState(type = type, categoryId = if (type == "transfer") "" else TransactionCategories.forType(type).keys.first())
     }
     fun manage(item: ManualTransaction, deleting: Boolean = false): Boolean {
         if (state.value.busy || item.ownerUid != uid || (state.value.confirmed && !state.value.refreshed)) return false
         mutableState.value = TransactionFormState(type = item.type, walletId = item.walletId,
             amount = item.amount.toString(), categoryId = item.categoryId, time = item.instant,
-            note = item.note, original = item, deleting = deleting)
+            note = item.note, original = item, deleting = deleting, destinationWalletId = item.destinationWalletId.orEmpty())
         return true
     }
     fun reset() { if (!state.value.busy) mutableState.value = TransactionFormState() }
     fun edit(wallet: String = state.value.walletId, amount: String = state.value.amount,
-        category: String = state.value.categoryId, time: Instant = state.value.time, note: String = state.value.note) {
+        category: String = state.value.categoryId, time: Instant = state.value.time, note: String = state.value.note,
+        destination: String = state.value.destinationWalletId) {
         if ((state.value.pending != null && state.value.original == null) || state.value.busy || state.value.confirmed) return
         mutableState.value = state.value.copy(pending = null, walletId = wallet, amount = amount, categoryId = category,
-            time = time, note = note, error = null, warning = false)
+            time = time, note = note, destinationWalletId = destination, error = null, warning = false)
     }
     fun dismissWarning() { mutableState.value = state.value.copy(warning = false) }
 
@@ -56,14 +58,17 @@ class TransactionViewModel(private val uid: String, private val repository: Dash
             require(snapshot?.uid == uid)
             require(snapshot!!.wallets.any { it.providerId == current.walletId &&
                 (it.active || it.providerId == current.original?.walletId) })
+            if (current.type == "transfer") require(snapshot.wallets.any { it.providerId == current.destinationWalletId &&
+                (it.active || it.providerId == current.original?.destinationWalletId) })
             val amount = requireNotNull(OnboardingValidation.parseBalance(current.amount))
             ManualTransaction(uid, current.original?.transactionId ?: UUID.randomUUID().toString(), requireNotNull(current.type), current.walletId,
-                amount, current.categoryId, current.time.epochSecond, current.time.nano, current.note).also { it.validate() }
+                amount, current.categoryId, current.time.epochSecond, current.time.nano, current.note,
+                current.destinationWalletId.takeIf { current.type == "transfer" }).also { it.validate() }
         } catch (_: Exception) {
             mutableState.value = current.copy(error = R.string.tx_invalid)
             return
         }
-        if (current.pending == null && item.type == "expense" && !confirmedExpense) {
+        if (current.pending == null && item.type in listOf("expense", "transfer") && !confirmedExpense) {
             val balance = try {
                 val base = requireNotNull(snapshot)
                 base.copy(transactions = base.transactions.filterNot { it.transactionId == current.original?.transactionId })

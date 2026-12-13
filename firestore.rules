@@ -137,13 +137,41 @@ service cloud.firestore {
             && d.note is string && d.note.size() <= 250
             && d.createdAt is timestamp;
         }
+        function validTransferWallet(id, allowArchived) {
+          let wallet = get(/databases/$(database)/documents/users/$(uid)/wallets/$(id));
+          return id is string
+            && id in ['bri', 'bca', 'bni', 'mandiri', 'seabank', 'bank_jago', 'dana', 'gopay', 'ovo', 'shopeepay', 'linkaja', 'cash']
+            && wallet.data.providerId == id
+            && (wallet.data.active == true || (allowArchived && wallet.data.active == false));
+        }
+        function validTransfer(allowArchivedSource, allowArchivedDestination) {
+          let d = request.resource.data;
+          return d.keys().hasAll(['type', 'walletId', 'destinationWalletId', 'amount', 'occurredAt', 'note', 'createdAt'])
+            && d.keys().hasOnly(['type', 'walletId', 'destinationWalletId', 'amount', 'occurredAt', 'note', 'createdAt'])
+            && d.type == 'transfer'
+            && d.walletId is string && d.destinationWalletId is string
+            && d.walletId != d.destinationWalletId
+            && validTransferWallet(d.walletId, allowArchivedSource)
+            && validTransferWallet(d.destinationWalletId, allowArchivedDestination)
+            && d.amount is int && d.amount > 0
+            && d.occurredAt is timestamp
+            && d.note is string && d.note.size() <= 250
+            && d.createdAt is timestamp;
+        }
         allow get, list: if owns(uid);
-        allow create: if owns(uid) && validTransaction(false, false)
+        allow create: if owns(uid)
+          && ((request.resource.data.type == 'transfer' && validTransfer(false, false))
+            || (request.resource.data.type in ['income', 'expense'] && validTransaction(false, false)))
           && request.resource.data.createdAt == request.time;
-        allow update: if owns(uid) && validTransaction(request.resource.data.categoryId == resource.data.categoryId,
-            request.resource.data.walletId == resource.data.walletId)
+        allow update: if owns(uid)
           && request.resource.data.type == resource.data.type
-          && request.resource.data.createdAt == resource.data.createdAt;
+          && request.resource.data.createdAt == resource.data.createdAt
+          && ((request.resource.data.type == 'transfer'
+              && validTransfer(request.resource.data.walletId == resource.data.walletId,
+                request.resource.data.destinationWalletId == resource.data.destinationWalletId))
+            || (request.resource.data.type in ['income', 'expense']
+              && validTransaction(request.resource.data.categoryId == resource.data.categoryId,
+                request.resource.data.walletId == resource.data.walletId)));
         allow delete: if owns(uid);
       }
 
