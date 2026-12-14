@@ -24,7 +24,9 @@ import com.genggamdana.ui.theme.DanaSpacing
 @Composable
 fun AuthRoot(state: AuthUiState, onGoogleSignIn: () -> Unit, onSignOut: () -> Unit,
     onboardingRepository: OnboardingRepository,
-    dashboardRepository: com.genggamdana.data.dashboard.DashboardRepository? = null) {
+    dashboardRepository: com.genggamdana.data.dashboard.DashboardRepository? = null,
+    openExpenseRequest: Boolean = false,
+    onConsumeOpenExpense: () -> Unit = {}) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
             is AuthUiState.Authorized -> key(state.session.uid) {
@@ -33,7 +35,8 @@ fun AuthRoot(state: AuthUiState, onGoogleSignIn: () -> Unit, onSignOut: () -> Un
                     dashboardRepository?.beginSession(uid)
                     onDispose { dashboardRepository?.endSession(uid) }
                 }
-                OnboardingGate(state.session.uid, onboardingRepository, onSignOut, dashboardRepository)
+                OnboardingGate(state.session.uid, onboardingRepository, onSignOut, dashboardRepository,
+                    openExpenseRequest = openExpenseRequest, onConsumeOpenExpense = onConsumeOpenExpense)
             }
             AuthUiState.CheckingSession, AuthUiState.SigningOut -> Box(
                 modifier = Modifier.fillMaxSize().safeDrawingPadding(),
@@ -42,6 +45,9 @@ fun AuthRoot(state: AuthUiState, onGoogleSignIn: () -> Unit, onSignOut: () -> Un
                 CircularProgressIndicator(modifier = Modifier.testTag("auth_progress"))
             }
             else -> Box(modifier = Modifier.fillMaxSize()) {
+                androidx.compose.runtime.LaunchedEffect(state, openExpenseRequest) {
+                    if (openExpenseRequest && state is AuthUiState.SignedOut) onConsumeOpenExpense()
+                }
                 LoginScreen(
                     onGoogleSignIn = onGoogleSignIn,
                     isLoading = state == AuthUiState.SigningIn

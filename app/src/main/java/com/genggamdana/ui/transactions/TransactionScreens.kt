@@ -15,7 +15,6 @@ import com.genggamdana.data.onboarding.*
 import com.genggamdana.data.transactions.*
 import com.genggamdana.ui.components.DanaCard
 import com.genggamdana.ui.dashboard.DashboardUiState
-import com.genggamdana.ui.onboarding.OpeningBalanceField
 import com.genggamdana.ui.theme.DanaSpacing
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -52,65 +51,66 @@ fun TransactionEntry(state: TransactionFormState, dashboard: DashboardUiState, v
             if (state.type == "expense") {
                 com.genggamdana.ui.receipts.ReceiptScanSection(
                     enabled = enabled && state.pending == null && vm != null,
-                    onAmount = { vm?.edit(amount = it.toString()) },
-                    onDate = { date -> vm?.edit(time = date.atTime(time.toLocalTime()).atZone(TransactionMath.jakarta).toInstant()) },
-                    onStore = { vm?.edit(note = it.take(250)) })
+                    onApply = { amount, date, note ->
+                        vm?.edit(amount = amount?.toString() ?: state.amount,
+                            time = date?.atTime(time.toLocalTime())?.atZone(TransactionMath.jakarta)?.toInstant() ?: state.time,
+                            note = note ?: state.note)
+                    })
             }
             Text(stringResource(R.string.tx_type), style = MaterialTheme.typography.labelLarge)
             Text(if (state.type == "transfer") "Transfer" else stringResource(if (state.type == "income") R.string.tx_income else R.string.tx_expense))
-            Text(if (state.type == "transfer") "Dompet asal" else stringResource(R.string.tx_wallet), style = MaterialTheme.typography.titleMedium)
+            Text(if (state.type == "transfer") "Dompet asal" else if (state.type == "expense") "Dompet aktif" else stringResource(R.string.tx_wallet),
+                style = MaterialTheme.typography.titleMedium)
             val wallets = dashboard.snapshot?.wallets.orEmpty().filter { it.active || it.providerId == state.original?.walletId }
             if (wallets.isEmpty()) Text(stringResource(R.string.tx_no_wallet))
-            wallets.forEach { wallet ->
-                Row {
-                    RadioButton(selected = state.walletId == wallet.providerId, enabled = enabled,
-                        onClick = { vm?.edit(wallet = wallet.providerId) })
-                    Text(WalletCatalog.providers.single { it.id == wallet.providerId }.name + if (!wallet.active) " (Arsip)" else "", modifier = Modifier.padding(top = DanaSpacing.Medium))
-                }
+            val walletOptions = wallets.map { wallet ->
+                wallet.providerId to (WalletCatalog.providers.single { it.id == wallet.providerId }.name + if (!wallet.active) " (Arsip)" else "")
             }
+            FormDropdown(
+                selectedLabel = walletOptions.firstOrNull { it.first == state.walletId }?.second ?: "Pilih dompet",
+                options = walletOptions,
+                enabled = enabled && walletOptions.isNotEmpty(),
+                onSelect = { vm?.edit(wallet = it) }
+            )
             if (state.type == "transfer") {
                 Text("Dompet tujuan", style = MaterialTheme.typography.titleMedium)
                 val destinations = dashboard.snapshot?.wallets.orEmpty().filter {
                     it.providerId != state.walletId && (it.active || it.providerId == state.original?.destinationWalletId)
                 }
                 if (destinations.isEmpty()) Text("Tidak ada dompet tujuan yang tersedia.")
-                destinations.forEach { wallet ->
-                    Row {
-                        RadioButton(selected = state.destinationWalletId == wallet.providerId, enabled = enabled,
-                            onClick = { vm?.edit(destination = wallet.providerId) })
-                        Text(WalletCatalog.providers.single { it.id == wallet.providerId }.name + if (!wallet.active) " (Arsip)" else "",
-                            modifier = Modifier.padding(top = DanaSpacing.Medium))
+                val destinationOptions = destinations.map { wallet ->
+                    wallet.providerId to (WalletCatalog.providers.single { it.id == wallet.providerId }.name + if (!wallet.active) " (Arsip)" else "")
+                }
+                FormDropdown(
+                    selectedLabel = destinationOptions.firstOrNull { it.first == state.destinationWalletId }?.second ?: "Pilih dompet tujuan",
+                    options = destinationOptions,
+                    enabled = enabled && destinationOptions.isNotEmpty(),
+                    onSelect = { vm?.edit(destination = it) }
+                )
+            } else {
+                Text(stringResource(R.string.tx_category), style = MaterialTheme.typography.titleMedium)
+                if (categories.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (categories.error != null) Text(stringResource(R.string.categories_load_error), color = MaterialTheme.colorScheme.error)
+                val customOptions = categories.items.filter { it.type == state.type && (!it.archived || it.categoryId == state.original?.categoryId) }
+                val categoryOptions = buildList {
+                    TransactionCategories.forType(state.type).forEach { (id, label) -> add(id to stringResource(label)) }
+                    customOptions.forEach { item ->
+                        add(item.categoryId to (item.name + if (item.archived) " (${stringResource(R.string.categories_archived)})" else ""))
+                    }
+                    val originalCategory = state.original?.categoryId
+                    if (originalCategory != null && originalCategory !in TransactionCategories.forType(state.type) && customOptions.none { it.categoryId == originalCategory }) {
+                        add(originalCategory to stringResource(R.string.categories_unknown))
                     }
                 }
+                FormDropdown(
+                    selectedLabel = categoryOptions.firstOrNull { it.first == state.categoryId }?.second ?: "Pilih kategori",
+                    options = categoryOptions,
+                    enabled = enabled && categoryOptions.isNotEmpty(),
+                    onSelect = { vm?.edit(category = it) }
+                )
             }
-            OpeningBalanceField(WalletProvider("transaction", stringResource(R.string.tx_amount), WalletType.Cash),
-                state.amount, enabled, positiveOnly = true) { _, value -> vm?.edit(amount = value) }
-            if (state.type != "transfer") {
-            Text(stringResource(R.string.tx_category), style = MaterialTheme.typography.titleMedium)
-            TransactionCategories.forType(state.type).forEach { (id, label) ->
-                Row {
-                    RadioButton(selected = state.categoryId == id, enabled = enabled, onClick = { vm?.edit(category = id) })
-                    Text(stringResource(label), modifier = Modifier.padding(top = DanaSpacing.Medium))
-                }
-            }
-            if (categories.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (categories.error != null) Text(stringResource(R.string.categories_load_error), color = MaterialTheme.colorScheme.error)
-            val customOptions = categories.items.filter { it.type == state.type && (!it.archived || it.categoryId == state.original?.categoryId) }
-            customOptions.forEach { item ->
-                Row {
-                    RadioButton(state.categoryId == item.categoryId, onClick = { vm?.edit(category = item.categoryId) }, enabled = enabled)
-                    Text(item.name + if (item.archived) " (${stringResource(R.string.categories_archived)})" else "",
-                        modifier = Modifier.padding(top = DanaSpacing.Medium))
-                }
-            }
-            val originalCategory = state.original?.categoryId
-            if (originalCategory != null && originalCategory !in TransactionCategories.forType(state.type) && customOptions.none { it.categoryId == originalCategory }) {
-                Row {
-                    RadioButton(state.categoryId == originalCategory, onClick = { vm?.edit(category = originalCategory) }, enabled = enabled)
-                    Text(stringResource(R.string.categories_unknown))
-                }
-            }
-            }
+            Text(stringResource(R.string.tx_amount), style = MaterialTheme.typography.titleMedium)
+            TransactionAmountField(state.amount, enabled) { vm?.edit(amount = it) }
             OutlinedButton(enabled = enabled, onClick = {
                 DatePickerDialog(context, { _, year, month, day ->
                     vm?.edit(time = time.withDayOfMonth(1).withYear(year).withMonth(month + 1).withDayOfMonth(day).toInstant())

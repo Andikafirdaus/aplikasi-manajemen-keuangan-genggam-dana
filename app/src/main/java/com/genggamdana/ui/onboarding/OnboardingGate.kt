@@ -11,7 +11,14 @@ import com.genggamdana.ui.GenggamDanaApp
 /** A session-scoped store is disposed on logout or UID change, including its pending work. */
 @Composable
 fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -> Unit,
-    dashboardRepository: com.genggamdana.data.dashboard.DashboardRepository? = null) {
+    dashboardRepository: com.genggamdana.data.dashboard.DashboardRepository? = null,
+    openExpenseRequest: Boolean = false,
+    onConsumeOpenExpense: () -> Unit = {}) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val logout = {
+        com.genggamdana.data.reminders.ReminderScheduler.cancel(context, uid)
+        onLogout()
+    }
     val store = remember { ViewModelStore() }
     DisposableEffect(store) { onDispose { store.clear() } }
     val vm = remember(store, repository) {
@@ -27,7 +34,8 @@ fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -
     val state by vm.state.collectAsStateWithLifecycle()
     if (state.uid == uid && state.phase == OnboardingPhase.Complete) {
         if (dashboardRepository == null) {
-            GenggamDanaApp(isAuthenticated = true, onSignOut = onLogout)
+            GenggamDanaApp(isAuthenticated = true, onSignOut = logout, uid = uid,
+                openExpenseRequest = openExpenseRequest, onConsumeOpenExpense = onConsumeOpenExpense)
         } else {
             val dashboardVm = remember(store, dashboardRepository) {
                 ViewModelProvider(store, object : ViewModelProvider.Factory {
@@ -76,16 +84,19 @@ fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -
                     }
                 })[com.genggamdana.ui.budgets.BudgetViewModel::class.java]
             }
-            GenggamDanaApp(isAuthenticated = true, onSignOut = onLogout,
+            GenggamDanaApp(isAuthenticated = true, onSignOut = logout,
                 budgetViewModel = budgetVm,
                 walletViewModel = walletVm,
                 categoryViewModel = categoryVm,
                 transactionViewModel = transactionVm,
                 dashboardState = if (dashboard.uid == uid) dashboard else com.genggamdana.ui.dashboard.DashboardUiState(),
-                onRefreshDashboard = dashboardVm::retry)
+                onRefreshDashboard = dashboardVm::retry,
+                uid = uid,
+                openExpenseRequest = openExpenseRequest,
+                onConsumeOpenExpense = onConsumeOpenExpense)
         }
     } else {
         OnboardingScreen(state, vm::name, vm::toggle, vm::balance, vm::next, vm::back,
-            vm::save, vm::retry, onLogout)
+            vm::save, vm::retry, logout)
     }
 }

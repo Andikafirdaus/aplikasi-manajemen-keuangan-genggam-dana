@@ -31,7 +31,10 @@ fun GenggamDanaApp(
     transactionViewModel: com.genggamdana.ui.transactions.TransactionViewModel? = null,
     categoryViewModel: com.genggamdana.ui.categories.CategoryViewModel? = null,
     walletViewModel: com.genggamdana.ui.wallets.WalletViewModel? = null,
-    budgetViewModel: com.genggamdana.ui.budgets.BudgetViewModel? = null
+    budgetViewModel: com.genggamdana.ui.budgets.BudgetViewModel? = null,
+    uid: String = "",
+    openExpenseRequest: Boolean = false,
+    onConsumeOpenExpense: () -> Unit = {}
 ) {
     // AuthRoot only opens this shell after server-side account authorization.
     if (!isAuthenticated) {
@@ -56,6 +59,21 @@ fun GenggamDanaApp(
     val budgets = budgetViewModel?.state?.collectAsStateWithLifecycle()?.value
         ?: com.genggamdana.ui.budgets.BudgetUiState()
     var managingBudget by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(openExpenseRequest, transactionViewModel) {
+        if (openExpenseRequest && transactionViewModel != null) {
+            if (!form.busy && form.pending == null && (!form.confirmed || form.refreshed) &&
+                !categories.busy && !wallets.busy && wallets.pending == null && !budgets.busy) {
+                managingBudget = false
+                budgetViewModel?.cancel()
+                managingWallets = false
+                walletViewModel?.cancel()
+                managingCategories = false
+                transactionViewModel.start("expense")
+                selectedName = MainDestination.Add.name
+            }
+            onConsumeOpenExpense()
+        }
+    }
     val refreshAll = { onRefreshDashboard(); categoryViewModel?.refresh(); budgetViewModel?.refresh(); Unit }
     val transactionFormOpen = selectedDestination == MainDestination.Add && form.type != null
     val transactionDialogOpen = selectedDestination == MainDestination.Transactions && form.deleting && !form.confirmed
@@ -170,7 +188,8 @@ fun GenggamDanaApp(
                 modifier = Modifier.padding(innerPadding),
                 onSignOut = onSignOut,
                 onManageCategories = { managingCategories = true; categoryViewModel?.refresh() },
-                onManageWallets = { managingWallets = true; onRefreshDashboard() }
+                onManageWallets = { managingWallets = true; onRefreshDashboard() },
+                uid = uid
             )
         }
     }

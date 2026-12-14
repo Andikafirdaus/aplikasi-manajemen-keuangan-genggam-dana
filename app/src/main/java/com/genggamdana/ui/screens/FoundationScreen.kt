@@ -25,7 +25,8 @@ fun FoundationScreen(
     modifier: Modifier = Modifier,
     onSignOut: () -> Unit = {},
     onManageCategories: () -> Unit = {},
-    onManageWallets: () -> Unit = {}
+    onManageWallets: () -> Unit = {},
+    uid: String = ""
 ) {
     Column(
         modifier = modifier
@@ -44,6 +45,9 @@ fun FoundationScreen(
             modifier = Modifier.testTag("screen_title")
         )
         if (destination == MainDestination.Profile) {
+            if (uid.isNotBlank()) {
+                com.genggamdana.ui.reminders.ExpenseReminderSection(uid)
+            }
             DanaPrimaryButton(text = "Kelola Sumber Dana", onClick = onManageWallets,
                 modifier = Modifier.fillMaxWidth())
             DanaPrimaryButton(text = stringResource(R.string.categories_manage), onClick = onManageCategories,

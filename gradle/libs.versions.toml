@@ -15,9 +15,11 @@ googleid = "1.1.1"
 coroutines = "1.10.1"
 room = "2.7.2"
 ksp = "2.3.6"
+workRuntimeKtx = "2.10.0"
 mlkitTextRecognition = "16.0.1"
 
 [libraries]
+androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workRuntimeKtx" }
 mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
