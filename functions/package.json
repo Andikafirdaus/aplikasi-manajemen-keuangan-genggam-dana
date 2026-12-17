@@ -1,0 +1,10 @@
+{
+  "name": "genggam-dana-spark-emulator-tests",
+  "private": true,
+  "description": "Local Auth and Firestore Emulator tests only; no Cloud Functions runtime",
+  "scripts": { "test": "node --test test/admin-expense-spark.test.js" },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.0",
+    "firebase": "^11.0.0"
+  }
+}

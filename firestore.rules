@@ -79,6 +79,69 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
+    // Links are provisioned by a trusted operator, never by clients.
+    match /partner_admin_links/{uid} {
+      allow get: if owns(uid);
+    }
+    match /admin_partner_links/{uid} {
+      allow get: if owns(uid)
+        && get(/databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)).data.role == 'admin';
+    }
+
+    function linked(owner, admin) {
+      let p = get(/databases/$(database)/documents/partner_admin_links/$(owner)).data;
+      let a = get(/databases/$(database)/documents/admin_partner_links/$(admin)).data;
+      return owner != admin && p.enabled == true && p.adminUid == admin
+        && a.enabled == true && a.partnerUid == owner;
+    }
+    function summaryAdmin(d) {
+      return owns(d.adminUid) && d.active == true && linked(d.ownerUid, d.adminUid)
+        && get(/databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)).data.role == 'admin';
+    }
+    match /shared_expense_summaries/{summaryId} {
+      function validSummary() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['ownerUid', 'adminUid', 'month', 'active', 'version', 'total', 'count', 'publishedAt'])
+          && d.keys().hasOnly(['ownerUid', 'adminUid', 'month', 'active', 'version', 'total', 'count', 'publishedAt'])
+          && d.month is string && d.month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+          && !d.month.matches('^0000-.*$') && summaryId == d.ownerUid + '_' + d.month
+          && d.version is string && d.version.size() == 36
+          && d.active == true && d.total is int && d.total >= 0
+          && d.count is int && d.count >= 0 && d.count <= 450
+          && d.publishedAt == request.time && linked(d.ownerUid, d.adminUid);
+      }
+      allow get: if owns(resource.data.ownerUid) || summaryAdmin(resource.data);
+      allow create: if owns(request.resource.data.ownerUid) && validSummary();
+      allow update: if owns(resource.data.ownerUid)
+        && ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+            && request.resource.data.active == false)
+          || (validSummary() && request.resource.data.ownerUid == resource.data.ownerUid
+            && request.resource.data.month == resource.data.month
+            && request.resource.data.version != resource.data.version));
+      allow delete, list: if false;
+      match /items/{itemId} {
+        function parent() {
+          return get(/databases/$(database)/documents/shared_expense_summaries/$(summaryId)).data;
+        }
+        function validItem() {
+          let p = getAfter(/databases/$(database)/documents/shared_expense_summaries/$(summaryId)).data;
+          let d = request.resource.data;
+          return owns(p.ownerUid) && p.active == true && linked(p.ownerUid, p.adminUid)
+            && p.publishedAt == request.time && d.version == p.version
+            && d.keys().hasAll(['version', 'date', 'category', 'amount'])
+            && d.keys().hasOnly(['version', 'date', 'category', 'amount'])
+            && d.date is string && d.date.matches('^' + p.month + '-(0[1-9]|[12][0-9]|3[01])$')
+            && d.category is string && d.category.size() > 0 && d.category.size() <= 40
+            && d.amount is int && d.amount > 0
+            && itemId.matches('^[0-9]{1,3}$') && int(itemId) < p.count;
+        }
+        allow get, list: if owns(parent().ownerUid)
+          || (summaryAdmin(parent()) && resource.data.version == parent().version);
+        allow create, update: if validItem();
+        allow delete: if false;
+      }
+    }
+
     match /users/{uid} {
       allow get: if owns(uid);
 

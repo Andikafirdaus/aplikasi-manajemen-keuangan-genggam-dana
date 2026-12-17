@@ -18,6 +18,8 @@ import com.genggamdana.ui.components.DanaCard
 import com.genggamdana.ui.components.DanaPrimaryButton
 import com.genggamdana.ui.navigation.MainDestination
 import com.genggamdana.ui.theme.DanaSpacing
+import com.genggamdana.updates.UpdateCheckNotice
+import com.genggamdana.updates.UpdateUiState
 
 @Composable
 fun FoundationScreen(
@@ -26,7 +28,11 @@ fun FoundationScreen(
     onSignOut: () -> Unit = {},
     onManageCategories: () -> Unit = {},
     onManageWallets: () -> Unit = {},
-    uid: String = ""
+    uid: String = "",
+    isAdmin: Boolean = false,
+    onAdminMode: () -> Unit = {},
+    updateState: UpdateUiState = UpdateUiState(),
+    onCheckUpdate: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -45,13 +51,40 @@ fun FoundationScreen(
             modifier = Modifier.testTag("screen_title")
         )
         if (destination == MainDestination.Profile) {
+            Text("Mode Pribadi")
+            if (isAdmin) {
+                DanaPrimaryButton(text = "Masuk Mode Admin", onClick = onAdminMode,
+                    modifier = Modifier.fillMaxWidth().testTag("admin_mode_button"))
+            }
             if (uid.isNotBlank()) {
+                com.genggamdana.ui.admin.ShareExpenseSection(uid)
                 com.genggamdana.ui.reminders.ExpenseReminderSection(uid)
             }
             DanaPrimaryButton(text = "Kelola Sumber Dana", onClick = onManageWallets,
                 modifier = Modifier.fillMaxWidth())
             DanaPrimaryButton(text = stringResource(R.string.categories_manage), onClick = onManageCategories,
                 modifier = Modifier.fillMaxWidth())
+            DanaPrimaryButton(
+                text = if (updateState.manualChecking) stringResource(R.string.update_checking)
+                    else stringResource(R.string.update_check_button),
+                onClick = onCheckUpdate,
+                enabled = !updateState.busy && !updateState.manualChecking,
+                loading = updateState.manualChecking,
+                modifier = Modifier.fillMaxWidth().testTag("update_check_button")
+            )
+            val notice = when (updateState.notice) {
+                UpdateCheckNotice.UpToDate -> stringResource(R.string.update_up_to_date)
+                UpdateCheckNotice.Failed -> stringResource(R.string.update_check_failed)
+                else -> null
+            }
+            notice?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("update_check_message")
+                )
+            }
             DanaPrimaryButton(
                 text = stringResource(R.string.auth_logout),
                 onClick = onSignOut,

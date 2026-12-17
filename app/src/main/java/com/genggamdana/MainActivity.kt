@@ -1,12 +1,19 @@
 package com.genggamdana
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.genggamdana.updates.UpdateDialog
+import com.genggamdana.updates.UpdateViewModel
 import com.genggamdana.data.auth.DefaultAuthRepository
 import com.genggamdana.data.auth.FirebaseAuthBackend
 import com.genggamdana.data.auth.GoogleSignInClient
@@ -25,6 +32,31 @@ import com.genggamdana.ui.theme.GenggamDanaTheme
 
 class MainActivity : ComponentActivity() {
     private var openExpenseRequest by mutableStateOf(false)
+    private lateinit var updateViewModel: UpdateViewModel
+
+    private val installPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (packageManager.canRequestPackageInstalls()) {
+            updateViewModel.clearError()
+            updateViewModel.download()
+        } else {
+            updateViewModel.permissionDenied()
+        }
+    }
+
+    private fun requestUpdateInstall() {
+        if (packageManager.canRequestPackageInstalls()) {
+            updateViewModel.clearError()
+            updateViewModel.download()
+        } else {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            )
+            installPermissionLauncher.launch(intent)
+        }
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -47,6 +79,7 @@ class MainActivity : ComponentActivity() {
             googleSignIn::clearCredentialState
         )
         val authViewModel = ViewModelProvider(this, AuthViewModel.Factory(repository))[AuthViewModel::class.java]
+        updateViewModel = ViewModelProvider(this)[UpdateViewModel::class.java]
 
         val onboardingRepository = FirestoreOnboardingRepository(FirebaseFirestore.getInstance())
         val dashboardRepository = com.genggamdana.data.dashboard.CachedDashboardRepository(
@@ -60,6 +93,27 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             val state by authViewModel.state.collectAsStateWithLifecycle()
+            val updateState by updateViewModel.state.collectAsStateWithLifecycle()
+            LaunchedEffect(updateState.ready) {
+                val apkFile = updateState.ready ?: return@LaunchedEffect
+                try {
+                    updateViewModel.verifyForInstaller(apkFile)
+                    val uri = FileProvider.getUriForFile(
+                        this@MainActivity,
+                        "$packageName.receipt-files",
+                        apkFile
+                    )
+                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(installIntent)
+                    updateViewModel.installerOpened()
+                } catch (_: Exception) {
+                    updateViewModel.installerFailed()
+                }
+            }
             GenggamDanaTheme {
                 AuthRoot(
                     state = state,
@@ -70,7 +124,14 @@ class MainActivity : ComponentActivity() {
                     onboardingRepository = onboardingRepository,
                     dashboardRepository = dashboardRepository,
                     openExpenseRequest = openExpenseRequest,
-                    onConsumeOpenExpense = { openExpenseRequest = false }
+                    onConsumeOpenExpense = { openExpenseRequest = false },
+                    updateState = updateState, onCheckUpdate = updateViewModel::checkForUpdate
+                )
+                UpdateDialog(
+                    state = updateState,
+                    onDismiss = updateViewModel::dismiss,
+                    onDownloadAndInstall = ::requestUpdateInstall,
+                    onCancelDownload = updateViewModel::cancelDownload
                 )
             }
         }

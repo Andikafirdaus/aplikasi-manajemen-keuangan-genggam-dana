@@ -26,7 +26,9 @@ fun AuthRoot(state: AuthUiState, onGoogleSignIn: () -> Unit, onSignOut: () -> Un
     onboardingRepository: OnboardingRepository,
     dashboardRepository: com.genggamdana.data.dashboard.DashboardRepository? = null,
     openExpenseRequest: Boolean = false,
-    onConsumeOpenExpense: () -> Unit = {}) {
+    onConsumeOpenExpense: () -> Unit = {},
+    updateState: com.genggamdana.updates.UpdateUiState = com.genggamdana.updates.UpdateUiState(),
+    onCheckUpdate: () -> Unit = {}) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
             is AuthUiState.Authorized -> key(state.session.uid) {
@@ -36,7 +38,10 @@ fun AuthRoot(state: AuthUiState, onGoogleSignIn: () -> Unit, onSignOut: () -> Un
                     onDispose { dashboardRepository?.endSession(uid) }
                 }
                 OnboardingGate(state.session.uid, onboardingRepository, onSignOut, dashboardRepository,
-                    openExpenseRequest = openExpenseRequest, onConsumeOpenExpense = onConsumeOpenExpense)
+                    openExpenseRequest = openExpenseRequest, onConsumeOpenExpense = onConsumeOpenExpense,
+                    role = state.session.role,
+                    updateState = updateState,
+                    onCheckUpdate = onCheckUpdate)
             }
             AuthUiState.CheckingSession, AuthUiState.SigningOut -> Box(
                 modifier = Modifier.fillMaxSize().safeDrawingPadding(),

@@ -33,8 +33,12 @@ fun GenggamDanaApp(
     walletViewModel: com.genggamdana.ui.wallets.WalletViewModel? = null,
     budgetViewModel: com.genggamdana.ui.budgets.BudgetViewModel? = null,
     uid: String = "",
+    role: com.genggamdana.data.auth.AccountRole = com.genggamdana.data.auth.AccountRole.User,
+    adminExpenseRepository: com.genggamdana.data.admin.AdminExpenseRepository? = null,
     openExpenseRequest: Boolean = false,
-    onConsumeOpenExpense: () -> Unit = {}
+    onConsumeOpenExpense: () -> Unit = {},
+    updateState: com.genggamdana.updates.UpdateUiState = com.genggamdana.updates.UpdateUiState(),
+    onCheckUpdate: () -> Unit = {}
 ) {
     // AuthRoot only opens this shell after server-side account authorization.
     if (!isAuthenticated) {
@@ -45,7 +49,17 @@ fun GenggamDanaApp(
         return
     }
 
+    var adminMode by androidx.compose.runtime.remember(uid, role) { mutableStateOf(false) }
+    // Keep the personal tab in composition while the admin screen is open.
     var selectedName by rememberSaveable { mutableStateOf(MainDestination.Home.name) }
+    if (adminMode && role == com.genggamdana.data.auth.AccountRole.Admin) {
+        val adminRepository = androidx.compose.runtime.remember(uid, adminExpenseRepository) {
+            adminExpenseRepository ?: com.genggamdana.data.admin.FirebaseAdminExpenses(uid)
+        }
+        androidx.activity.compose.BackHandler { adminMode = false }
+        com.genggamdana.ui.admin.AdminExpenseScreen(adminRepository) { adminMode = false }
+        return
+    }
     val selectedDestination = MainDestination.valueOf(selectedName)
     val form = transactionViewModel?.state?.collectAsStateWithLifecycle()?.value
         ?: com.genggamdana.ui.transactions.TransactionFormState()
@@ -189,7 +203,9 @@ fun GenggamDanaApp(
                 onSignOut = onSignOut,
                 onManageCategories = { managingCategories = true; categoryViewModel?.refresh() },
                 onManageWallets = { managingWallets = true; onRefreshDashboard() },
-                uid = uid
+                uid = uid,
+                isAdmin = role == com.genggamdana.data.auth.AccountRole.Admin,
+                onAdminMode = { adminMode = true }, updateState = updateState, onCheckUpdate = onCheckUpdate
             )
         }
     }

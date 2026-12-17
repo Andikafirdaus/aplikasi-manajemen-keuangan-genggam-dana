@@ -13,7 +13,10 @@ import com.genggamdana.ui.GenggamDanaApp
 fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -> Unit,
     dashboardRepository: com.genggamdana.data.dashboard.DashboardRepository? = null,
     openExpenseRequest: Boolean = false,
-    onConsumeOpenExpense: () -> Unit = {}) {
+    onConsumeOpenExpense: () -> Unit = {},
+    role: com.genggamdana.data.auth.AccountRole = com.genggamdana.data.auth.AccountRole.User,
+    updateState: com.genggamdana.updates.UpdateUiState = com.genggamdana.updates.UpdateUiState(),
+    onCheckUpdate: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val logout = {
         com.genggamdana.data.reminders.ReminderScheduler.cancel(context, uid)
@@ -34,8 +37,8 @@ fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -
     val state by vm.state.collectAsStateWithLifecycle()
     if (state.uid == uid && state.phase == OnboardingPhase.Complete) {
         if (dashboardRepository == null) {
-            GenggamDanaApp(isAuthenticated = true, onSignOut = logout, uid = uid,
-                openExpenseRequest = openExpenseRequest, onConsumeOpenExpense = onConsumeOpenExpense)
+            GenggamDanaApp(isAuthenticated = true, onSignOut = logout, uid = uid, role = role,
+                openExpenseRequest = openExpenseRequest, onConsumeOpenExpense = onConsumeOpenExpense, updateState = updateState, onCheckUpdate = onCheckUpdate)
         } else {
             val dashboardVm = remember(store, dashboardRepository) {
                 ViewModelProvider(store, object : ViewModelProvider.Factory {
@@ -84,7 +87,7 @@ fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -
                     }
                 })[com.genggamdana.ui.budgets.BudgetViewModel::class.java]
             }
-            GenggamDanaApp(isAuthenticated = true, onSignOut = logout,
+            GenggamDanaApp(isAuthenticated = true, onSignOut = logout, role = role,
                 budgetViewModel = budgetVm,
                 walletViewModel = walletVm,
                 categoryViewModel = categoryVm,
@@ -93,7 +96,7 @@ fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -
                 onRefreshDashboard = dashboardVm::retry,
                 uid = uid,
                 openExpenseRequest = openExpenseRequest,
-                onConsumeOpenExpense = onConsumeOpenExpense)
+                onConsumeOpenExpense = onConsumeOpenExpense, updateState = updateState, onCheckUpdate = onCheckUpdate)
         }
     } else {
         OnboardingScreen(state, vm::name, vm::toggle, vm::balance, vm::next, vm::back,
