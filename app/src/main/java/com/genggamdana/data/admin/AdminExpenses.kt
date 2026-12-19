@@ -4,6 +4,8 @@ import com.genggamdana.data.transactions.TransactionMath
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.*
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.math.BigInteger
 import java.time.LocalDate
@@ -11,16 +13,85 @@ import java.time.YearMonth
 import java.util.Date
 import java.util.UUID
 
-data class AdminExpense(val date: LocalDate, val category: String, val amount: BigInteger)
-data class AdminSummary(val total: BigInteger, val items: List<AdminExpense>, val publishedAt: Date? = null)
+data class AdminExpense(
+    val date: LocalDate,
+    val category: String,
+    val amount: BigInteger,
+    val type: String = "expense"
+)
+data class AdminSummary(val total: BigInteger, val items: List<AdminExpense>, val publishedAt: Date? = null) {
+    val incomeTotal: BigInteger get() = items.filter { it.type == "income" }.fold(BigInteger.ZERO) { sum, row -> sum + row.amount }
+    val expenseTotal: BigInteger get() = items.filter { it.type == "expense" }.fold(BigInteger.ZERO) { sum, row -> sum + row.amount }
+}
 class AdminLoadFailure(val code: String) : Exception(code)
 fun interface AdminExpenseRepository { suspend fun load(month: YearMonth): AdminSummary }
+interface AdminLiveExpenseRepository : AdminExpenseRepository {
+    fun listen(month: YearMonth, onData: (AdminSummary) -> Unit, onError: (Throwable) -> Unit): () -> Unit
+}
 
 class FirebaseAdminExpenses(private val uid: String,
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance()) : AdminExpenseRepository {
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance()) : AdminLiveExpenseRepository {
     private fun session() { check(auth.currentUser?.uid == uid) }
     private fun summary(owner: String, month: YearMonth) = db.collection("shared_expense_summaries").document("${owner}_$month")
+
+    private suspend fun partnerUid(): String {
+        session()
+        val link = db.collection("admin_partner_links").document(uid).get(Source.SERVER).await()
+        if (!link.exists()) throw AdminLoadFailure("PARTNER_NOT_LINKED")
+        if (link.getBoolean("enabled") != true) throw AdminLoadFailure("PERMISSION_INACTIVE")
+        return requireNotNull(link.getString("partnerUid"))
+    }
+
+    override fun listen(month: YearMonth, onData: (AdminSummary) -> Unit, onError: (Throwable) -> Unit): () -> Unit {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+        val registrations = mutableListOf<ListenerRegistration>()
+        var current = emptyList<AdminExpense>()
+        val stop = {
+            registrations.forEach { it.remove() }
+            registrations.clear()
+            scope.cancel()
+        }
+        scope.launch {
+            try {
+                val partner = partnerUid()
+                val categories = mutableMapOf<String, String>()
+                val builtins = mapOf("salary" to "Gaji", "bonus" to "Bonus", "gift" to "Hadiah", "other_income" to "Pemasukan Lainnya",
+                    "food" to "Makan", "transport" to "Transportasi", "shopping" to "Belanja", "bills" to "Tagihan",
+                    "health" to "Kesehatan", "other_expense" to "Lainnya")
+                categories.putAll(builtins)
+                fun emit() {
+                    val rows = current.map { it.copy(category = categories[it.category] ?: it.category) }
+                    val total = rows.fold(BigInteger.ZERO) { sum, row -> sum + row.amount }
+                    onData(AdminSummary(total, rows))
+                }
+                registrations += db.collection("users").document(partner).collection("categories")
+                    .addSnapshotListener { snap, error ->
+                        if (error != null) { onError(error); return@addSnapshotListener }
+                        categories.putAll(snap?.documents.orEmpty().associate { it.id to (it.getString("name") ?: it.id) })
+                        emit()
+                    }
+                val start = month.atDay(1).atStartOfDay(TransactionMath.jakarta).toInstant()
+                val end = month.plusMonths(1).atDay(1).atStartOfDay(TransactionMath.jakarta).toInstant()
+                registrations += db.collection("users").document(partner).collection("transactions")
+                    .whereIn("type", listOf("income", "expense"))
+                    .whereGreaterThanOrEqualTo("occurredAt", Timestamp(Date.from(start)))
+                    .whereLessThan("occurredAt", Timestamp(Date.from(end)))
+                    .addSnapshotListener { snap, error ->
+                        if (error != null) { onData(AdminSummary(BigInteger.ZERO, emptyList())); onError(error); return@addSnapshotListener }
+                        current = snap?.documents.orEmpty().map { doc ->
+                            val occurred = requireNotNull(doc.getTimestamp("occurredAt"))
+                            AdminExpense(occurred.toDate().toInstant().atZone(TransactionMath.jakarta).toLocalDate(),
+                                requireNotNull(doc.getString("categoryId")), BigInteger.valueOf(requireNotNull(doc.getLong("amount"))),
+                                requireNotNull(doc.getString("type")))
+                        }.sortedByDescending { it.date }
+                        emit()
+                    }
+            } catch (e: kotlinx.coroutines.CancellationException) { /* listener stopped */ }
+            catch (e: Exception) { onData(AdminSummary(BigInteger.ZERO, emptyList())); onError(e) }
+        }
+        return stop
+    }
 
     suspend fun recipient(): String {
         session()

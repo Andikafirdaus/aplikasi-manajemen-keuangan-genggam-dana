@@ -3,7 +3,7 @@ package com.genggamdana.updates
 import kotlinx.coroutines.CancellationException
 import java.security.MessageDigest
 
-const val DISTRIBUTION_REPO = "Andikafirdaus/Genggam-Dana-App"
+const val DISTRIBUTION_REPO = "Andikafirdaus/aplikasi-manajemen-keuangan-genggam-dana"
 
 data class UpdateMetadata(
     val versionCode: Long,

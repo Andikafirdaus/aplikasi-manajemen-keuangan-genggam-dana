@@ -57,7 +57,6 @@ fun FoundationScreen(
                     modifier = Modifier.fillMaxWidth().testTag("admin_mode_button"))
             }
             if (uid.isNotBlank()) {
-                com.genggamdana.ui.admin.ShareExpenseSection(uid)
                 com.genggamdana.ui.reminders.ExpenseReminderSection(uid)
             }
             DanaPrimaryButton(text = "Kelola Sumber Dana", onClick = onManageWallets,

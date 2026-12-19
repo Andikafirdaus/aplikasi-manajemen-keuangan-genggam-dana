@@ -94,6 +94,22 @@ service cloud.firestore {
       return owner != admin && p.enabled == true && p.adminUid == admin
         && a.enabled == true && a.partnerUid == owner;
     }
+
+    function adminReadsTransaction(owner, transaction) {
+      return isGoogleUser()
+        && get(/databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)).data.enabled == true
+        && get(/databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)).data.role == 'admin'
+        && linked(owner, request.auth.uid)
+        && transaction.type in ['income', 'expense'];
+    }
+
+    function canReadTransaction(owner) {
+      return owns(owner) || adminReadsTransaction(owner, resource.data);
+    }
+
+    function canReadTransactionQuery(owner) {
+      return owns(owner) || adminReadsTransaction(owner, resource.data);
+    }
     function summaryAdmin(d) {
       return owns(d.adminUid) && d.active == true && linked(d.ownerUid, d.adminUid)
         && get(/databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)).data.role == 'admin';
@@ -173,6 +189,11 @@ service cloud.firestore {
       }
 
       match /categories/{categoryId} {
+        allow get, list: if owns(uid) || (isGoogleUser()
+          && get(/databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)).data.enabled == true
+          && get(/databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)).data.role == 'admin'
+          && linked(uid, request.auth.uid));
+
         function validCategory() {
           let d = request.resource.data;
           return categoryId.matches('custom_[A-Za-z0-9_-]{1,100}')
@@ -240,7 +261,8 @@ service cloud.firestore {
             && d.note is string && d.note.size() <= 250
             && d.createdAt is timestamp;
         }
-        allow get, list: if owns(uid);
+        allow get: if canReadTransaction(uid);
+        allow list: if canReadTransactionQuery(uid);
         allow create: if owns(uid)
           && ((request.resource.data.type == 'transfer' && validTransfer(false, false))
             || (request.resource.data.type in ['income', 'expense'] && validTransaction(false, false)))
