@@ -26,7 +26,7 @@ async function signIn(name, email) {
   return { app, uid: cred.user.uid, db };
 }
 
-test('Spark shared expense summary with Auth + Firestore Emulator', async () => {
+test('Spark linked admin read-only ledger and live updates with Auth + Firestore Emulator', async () => {
   const env = await initializeTestEnvironment({ projectId: PROJECT, firestore: { host: '127.0.0.1', port: FIRESTORE_PORT, rules: RULES } });
   const apps = [];
   try {
@@ -106,6 +106,68 @@ test('Spark shared expense summary with Auth + Firestore Emulator', async () => 
 
     await fail(getDocs(liveQuery(other.db, partner.uid)));
     await fail(getDocs(liveQuery(admin.db, other.uid)));
+
+    const root = `users/${partner.uid}`;
+    const txQuery = db => query(collection(db, `${root}/transactions`), where('type', 'in', ['income', 'expense', 'transfer']));
+    const walletQuery = db => collection(db, `${root}/wallets`);
+    const reversePath = `partner_admin_links/${partner.uid}`;
+    const transferPath = `${root}/transactions/transfer`;
+    const readLedger = async db => {
+      const [ws, ts] = await Promise.all([getDocs(walletQuery(db)), getDocs(txQuery(db))]);
+      const balances = Object.fromEntries(ws.docs.map(w => [w.id, w.get('openingBalance')]));
+      for (const row of ts.docs) {
+        const t = row.data();
+        balances[t.walletId] += (t.type === 'income' ? 1 : -1) * t.amount;
+        if (t.type === 'transfer') balances[t.destinationWalletId] += t.amount;
+      }
+      return balances;
+    };
+    await setDoc(doc(partner.db, `${root}/wallets/bca`), {
+      providerId: 'bca', type: 'bank', openingBalance: 100000, active: true, createdAt: serverTimestamp()
+    });
+    assert.deepEqual(await readLedger(admin.db), { bca: 100000, cash: 839000 });
+    assert.deepEqual(await readLedger(admin.db), await readLedger(partner.db));
+    await fail(getDocs(walletQuery(other.db)));
+    await fail(getDoc(doc(other.db, reversePath)));
+    await fail(getDoc(doc(admin.db, root)));
+    await fail(updateDoc(doc(admin.db, `${root}/wallets/bca`), { active: false }));
+
+    // Keep one listen registration open across create, edit and delete.
+    const updates = new Map();
+    const waitFor = (key, operation) => new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => { updates.delete(key); reject(new Error(`Missing live update: ${key}`)); }, 15000);
+      updates.set(key, () => { clearTimeout(timeout); resolve(); });
+      Promise.resolve().then(operation).catch(err => { clearTimeout(timeout); updates.delete(key); reject(err); });
+    });
+    const unsubscribe = onSnapshot(txQuery(admin.db), { includeMetadataChanges: true }, snap => {
+      if (snap.metadata.fromCache) return;
+      const amount = snap.docs.find(d => d.id === 'transfer')?.get('amount');
+      const key = amount ?? 'absent';
+      updates.get(key)?.();
+      updates.delete(key);
+    });
+    const transfer = { type: 'transfer', walletId: 'cash', destinationWalletId: 'bca', amount: 70000,
+      occurredAt: monthStart, note: '', createdAt: serverTimestamp() };
+    try {
+      await waitFor('absent', () => {});
+      await fail(setDoc(doc(admin.db, transferPath), transfer));
+      await waitFor(70000, () => setDoc(doc(partner.db, transferPath), transfer));
+      assert.deepEqual(await readLedger(admin.db), { bca: 170000, cash: 769000 });
+      assert.deepEqual(await readLedger(admin.db), await readLedger(partner.db));
+      assert.deepEqual(totals(await getDocs(liveQuery(admin.db, partner.uid))), { income: 800000, expense: 40000 });
+      await waitFor(10000, () => updateDoc(doc(partner.db, transferPath), { amount: 10000 }));
+      assert.deepEqual(await readLedger(admin.db), { bca: 110000, cash: 829000 });
+      await fail(deleteDoc(doc(admin.db, transferPath)));
+      await waitFor('absent', () => deleteDoc(doc(partner.db, transferPath)));
+      assert.deepEqual(await readLedger(admin.db), await readLedger(partner.db));
+    } finally { unsubscribe(); }
+
+    assert.equal((await getDoc(doc(admin.db, reversePath))).get('enabled'), true);
+    await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), reversePath), { enabled: false }));
+    await fail(getDoc(doc(admin.db, reversePath)));
+    await fail(getDocs(walletQuery(admin.db)));
+    await fail(getDocs(txQuery(admin.db)));
+    assert.deepEqual(await readLedger(partner.db), { bca: 100000, cash: 839000 });
   } finally {
     await Promise.all(apps.map(deleteApp));
     await env.cleanup();

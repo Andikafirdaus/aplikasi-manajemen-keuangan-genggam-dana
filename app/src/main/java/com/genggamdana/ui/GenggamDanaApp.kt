@@ -34,7 +34,7 @@ fun GenggamDanaApp(
     budgetViewModel: com.genggamdana.ui.budgets.BudgetViewModel? = null,
     uid: String = "",
     role: com.genggamdana.data.auth.AccountRole = com.genggamdana.data.auth.AccountRole.User,
-    adminExpenseRepository: com.genggamdana.data.admin.AdminExpenseRepository? = null,
+    adminPartnerRepository: com.genggamdana.data.admin.AdminPartnerRepository? = null,
     openExpenseRequest: Boolean = false,
     onConsumeOpenExpense: () -> Unit = {},
     updateState: com.genggamdana.updates.UpdateUiState = com.genggamdana.updates.UpdateUiState(),
@@ -53,11 +53,11 @@ fun GenggamDanaApp(
     // Keep the personal tab in composition while the admin screen is open.
     var selectedName by rememberSaveable { mutableStateOf(MainDestination.Home.name) }
     if (adminMode && role == com.genggamdana.data.auth.AccountRole.Admin) {
-        val adminRepository = androidx.compose.runtime.remember(uid, adminExpenseRepository) {
-            adminExpenseRepository ?: com.genggamdana.data.admin.FirebaseAdminExpenses(uid)
+        val adminRepository = androidx.compose.runtime.remember(uid, adminPartnerRepository) {
+            adminPartnerRepository ?: com.genggamdana.data.admin.FirebaseAdminPartnerRepository(uid)
         }
         androidx.activity.compose.BackHandler { adminMode = false }
-        com.genggamdana.ui.admin.AdminExpenseScreen(adminRepository) { adminMode = false }
+        com.genggamdana.ui.admin.AdminModeScreen(adminRepository) { adminMode = false }
         return
     }
     val selectedDestination = MainDestination.valueOf(selectedName)

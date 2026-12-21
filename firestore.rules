@@ -81,7 +81,8 @@ service cloud.firestore {
 
     // Links are provisioned by a trusted operator, never by clients.
     match /partner_admin_links/{uid} {
-      allow get: if owns(uid);
+      // A linked admin watches their reciprocal link so revocation clears live data.
+      allow get: if owns(uid) || linkedAdmin(uid);
     }
     match /admin_partner_links/{uid} {
       allow get: if owns(uid)
@@ -95,20 +96,18 @@ service cloud.firestore {
         && a.enabled == true && a.partnerUid == owner;
     }
 
-    function adminReadsTransaction(owner, transaction) {
+    function activeAdmin() {
       return isGoogleUser()
         && get(/databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)).data.enabled == true
-        && get(/databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)).data.role == 'admin'
-        && linked(owner, request.auth.uid)
-        && transaction.type in ['income', 'expense'];
+        && get(/databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)).data.role == 'admin';
+    }
+
+    function linkedAdmin(owner) {
+      return activeAdmin() && linked(owner, request.auth.uid);
     }
 
     function canReadTransaction(owner) {
-      return owns(owner) || adminReadsTransaction(owner, resource.data);
-    }
-
-    function canReadTransactionQuery(owner) {
-      return owns(owner) || adminReadsTransaction(owner, resource.data);
+      return owns(owner) || (linkedAdmin(owner) && resource.data.type in ['income', 'expense', 'transfer']);
     }
     function summaryAdmin(d) {
       return owns(d.adminUid) && d.active == true && linked(d.ownerUid, d.adminUid)
@@ -189,10 +188,7 @@ service cloud.firestore {
       }
 
       match /categories/{categoryId} {
-        allow get, list: if owns(uid) || (isGoogleUser()
-          && get(/databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)).data.enabled == true
-          && get(/databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)).data.role == 'admin'
-          && linked(uid, request.auth.uid));
+        allow get, list: if owns(uid) || linkedAdmin(uid);
 
         function validCategory() {
           let d = request.resource.data;
@@ -261,8 +257,7 @@ service cloud.firestore {
             && d.note is string && d.note.size() <= 250
             && d.createdAt is timestamp;
         }
-        allow get: if canReadTransaction(uid);
-        allow list: if canReadTransactionQuery(uid);
+        allow get, list: if canReadTransaction(uid);
         allow create: if owns(uid)
           && ((request.resource.data.type == 'transfer' && validTransfer(false, false))
             || (request.resource.data.type in ['income', 'expense'] && validTransaction(false, false)))
@@ -280,7 +275,7 @@ service cloud.firestore {
       }
 
       match /wallets/{walletId} {
-        allow get, list: if owns(uid);
+        allow get, list: if owns(uid) || linkedAdmin(uid);
 
         // Preserve atomic onboarding, and permit catalog bank/e-wallet additions afterwards.
         allow create: if owns(uid)

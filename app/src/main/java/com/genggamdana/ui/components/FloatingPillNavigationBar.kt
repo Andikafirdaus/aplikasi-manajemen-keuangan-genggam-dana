@@ -38,7 +38,10 @@ import com.genggamdana.ui.theme.NavySelected
 fun FloatingPillNavigationBar(
     selectedDestination: MainDestination,
     onDestinationSelected: (MainDestination) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    destinations: List<MainDestination> = MainDestination.entries,
+    tagPrefix: String = "nav_",
+    homeLabel: String? = null
 ) {
     Surface(
         modifier = modifier
@@ -56,12 +59,14 @@ fun FloatingPillNavigationBar(
                 .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            MainDestination.entries.forEach { destination ->
+            destinations.forEach { destination ->
                 PillNavigationItem(
                     destination = destination,
                     selected = selectedDestination == destination,
                     onClick = { onDestinationSelected(destination) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    tagPrefix = tagPrefix,
+                    homeLabel = homeLabel
                 )
             }
         }
@@ -73,14 +78,16 @@ private fun PillNavigationItem(
     destination: MainDestination,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier,
+    tagPrefix: String,
+    homeLabel: String?
 ) {
     val isAdd = destination == MainDestination.Add
     val shape = RoundedCornerShape(28.dp)
 
     Column(
         modifier = modifier
-            .testTag("nav_" + destination.name)
+            .testTag(tagPrefix + destination.name)
             .clip(shape)
             .background(if (selected) NavySelected else Color.Transparent)
             .selectable(
@@ -109,7 +116,7 @@ private fun PillNavigationItem(
             )
         }
         Text(
-            text = stringResource(destination.labelRes),
+            text = if (destination == MainDestination.Home && homeLabel != null) homeLabel else stringResource(destination.labelRes),
             color = Color.White,
             style = MaterialTheme.typography.labelSmall,
             textAlign = TextAlign.Center,
