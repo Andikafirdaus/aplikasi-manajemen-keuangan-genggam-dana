@@ -71,6 +71,54 @@ test('Spark linked admin read-only ledger and live updates with Auth + Firestore
       await setDoc(doc(db, `admin_partner_links/${admin.uid}`), { enabled: true, partnerUid: partner.uid });
     });
 
+    // Registrations are private to their owner UID, even between active admins.
+    const id = 'c91cb93f-97e6-4d11-a920-509fcc36d223';
+    const devicesPath = `deviceRegistrations/${admin.uid}/devices`;
+    const device = db => doc(db, `${devicesPath}/${id}`);
+    const registration = token => ({ token, updatedAt: serverTimestamp() });
+    await setDoc(device(admin.db), registration('fake-fcm-token'));
+    await setDoc(device(admin.db), registration('fake-rotated-token'));
+    assert.equal((await getDoc(device(admin.db))).get('token'), 'fake-rotated-token');
+    assert.equal((await getDocs(collection(admin.db, devicesPath))).size, 1);
+    for (const stranger of [other.db, partner.db, env.unauthenticatedContext().firestore()]) {
+      await fail(getDoc(device(stranger)));
+      await fail(getDocs(collection(stranger, devicesPath)));
+      await fail(setDoc(device(stranger), registration('another-token')));
+      await fail(deleteDoc(device(stranger)));
+    }
+    await fail(setDoc(doc(partner.db, `deviceRegistrations/${partner.uid}/devices/${id}`), registration('regular-user')));
+    await fail(setDoc(device(admin.db), registration('')));
+    await fail(setDoc(device(admin.db), { ...registration('valid'), amount: 100 }));
+    await fail(setDoc(device(admin.db), { token: 'valid', updatedAt: Timestamp.now() }));
+    await fail(setDoc(doc(admin.db, `${devicesPath}/invalid-id`), registration('valid')));
+    await deleteDoc(device(admin.db));
+    assert.equal((await getDoc(device(admin.db))).exists(), false);
+    const otherDevice = doc(other.db, `deviceRegistrations/${other.uid}/devices/${id}`);
+    await setDoc(otherDevice, registration('revoked-test'));
+    await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), 'allowed_accounts/other@example.test'), { enabled: false }));
+    await fail(getDoc(otherDevice));
+    await fail(setDoc(otherDevice, registration('must-not-update')));
+    await deleteDoc(otherDevice);
+    await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), 'allowed_accounts/other@example.test'), { enabled: true }));
+
+    // Even the linked Android admin cannot tamper with backend FCM state.
+    const privatePushPaths = [
+      'partnerPushState/transactions',
+      `partnerPushClaims/${partner.uid}/transactions/tx1/devices/${id}`,
+      `partnerPushClaims/${partner.uid}/rejections/${admin.uid}/devices/${id}/versions/1_0`,
+    ];
+    for (const path of privatePushPaths) {
+      await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), path), { marker: true }));
+      for (const client of [admin.db, partner.db, other.db, env.unauthenticatedContext().firestore()]) {
+        const ref = doc(client, path);
+        await fail(getDoc(ref));
+        await fail(getDocs(ref.parent));
+        await fail(setDoc(doc(ref.parent, 'forged'), { marker: true }));
+        await fail(updateDoc(ref, { marker: false }));
+        await fail(deleteDoc(ref));
+      }
+    }
+
     const summaryId = `${partner.uid}_${MONTH}`;
     const monthStart = Timestamp.fromDate(new Date('2026-11-30T17:00:00.000Z'));
     const monthEnd = Timestamp.fromDate(new Date('2026-12-31T17:00:00.000Z'));

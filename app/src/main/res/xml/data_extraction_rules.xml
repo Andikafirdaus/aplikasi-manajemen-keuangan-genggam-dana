@@ -9,11 +9,13 @@
         <include .../>
         <exclude .../>
         -->
+        <exclude domain="sharedpref" path="partner_push.xml" />
         <exclude domain="database" path="dashboard-cache.db" />
         <exclude domain="database" path="dashboard-cache.db-wal" />
         <exclude domain="database" path="dashboard-cache.db-shm" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="sharedpref" path="partner_push.xml" />
         <exclude domain="database" path="dashboard-cache.db" />
         <exclude domain="database" path="dashboard-cache.db-wal" />
         <exclude domain="database" path="dashboard-cache.db-shm" />

@@ -44,16 +44,15 @@ class AdminModeTest {
         rule.onNodeWithText("Riwayat transaksi").assertIsDisplayed()
         rule.onNodeWithTag("admin_previous_month").performClick()
         rule.onNodeWithTag("admin_nav_Statistics").performClick().assertIsSelected()
-        rule.onNodeWithTag("admin_bar_chart").assertIsDisplayed()
+        rule.onNodeWithTag("admin_line_chart").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("admin_nav_Home").performClick()
         rule.onNodeWithTag("admin_balance_total").assertTextEquals("Rp 12.345")
         org.junit.Assert.assertEquals(1, subscriptions.get())
-        rule.onNodeWithTag("admin_exit_button").assertTextEquals("Keluar").performClick()
+        rule.onNodeWithTag("admin_exit_button").assertTextEquals("Mode Pribadi").performClick()
         rule.waitUntil(5_000) { cancellations.get() == 1 }
         // Returning must restore Profile directly, without selecting its tab again.
         rule.onNodeWithTag("nav_Profile").assertIsSelected()
         rule.onNodeWithTag("screen_title").assertTextEquals("Profil")
-        rule.onNodeWithText("Mode Pribadi").assertIsDisplayed()
         rule.onNodeWithTag("admin_mode_button").assertExists()
         rule.onNodeWithTag("admin_exit_button").assertDoesNotExist()
     }

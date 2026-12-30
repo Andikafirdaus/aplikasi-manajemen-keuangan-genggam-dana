@@ -40,6 +40,10 @@ class NavigationFoundationTest {
             composeRule.onNodeWithTag("nav_" + destination.name)
                 .performClick()
                 .assertIsSelected()
+            if (destination == MainDestination.Home) {
+                composeRule.onNodeWithTag("dashboard_name").assertTextEquals("Halo!")
+                return@forEach
+            }
             composeRule.onNodeWithTag("screen_title")
                 .assertTextEquals(context.getString(destination.labelRes))
         }

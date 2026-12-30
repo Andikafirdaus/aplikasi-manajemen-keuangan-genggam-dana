@@ -48,7 +48,10 @@ class FirestoreTransactions(private val firestore: FirebaseFirestore, private va
                 when {
                     replacement != null && current == replacement -> Unit
                     current != original -> throw TransactionConflict()
-                    replacement == null -> transaction.delete(reference)
+                    replacement == null -> {
+                        transaction.missingTelegramReceipt(profile, reference.id)?.let { transaction.createTelegramReceipt(it) }
+                        transaction.delete(reference)
+                    }
                     else -> {
                         val destination = requireNotNull(wallet)
                         check(destination.exists() && (destination.getBoolean("active") == true || replacement.walletId == original.walletId) && destination.getString("providerId") == replacement.walletId)

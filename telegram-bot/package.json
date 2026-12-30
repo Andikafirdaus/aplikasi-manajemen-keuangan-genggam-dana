@@ -1,0 +1,18 @@
+{
+  "name": "genggam-dana-telegram-bot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Backend lokal Telegram Bot Genggam Dana (long polling, penyimpanan di Firestore Emulator)",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js",
+    "test:emulator": "node --test test/firebase-emulator.integration.js test/partner-push.integration.js"
+  },
+  "dependencies": {
+    "firebase-admin": "13.10.0"
+  }
+}

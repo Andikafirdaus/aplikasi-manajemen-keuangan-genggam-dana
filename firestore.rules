@@ -102,6 +102,31 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/allowed_accounts/$(request.auth.token.email)).data.role == 'admin';
     }
 
+    // Backend-only FCM state; Firebase Admin SDK access is governed separately by IAM.
+    match /partnerPushClaims/{document=**} {
+      allow read, write: if false;
+    }
+    match /partnerPushState/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /deviceRegistrations/{uid}/devices/{deviceId} {
+      function owner() {
+        return isGoogleUser() && request.auth.uid == uid;
+      }
+      function validRegistration() {
+        let d = request.resource.data;
+        return deviceId.matches('^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$')
+          && d.keys().hasOnly(['token', 'updatedAt'])
+          && d.token is string && d.token.size() > 0 && d.token.size() <= 4096
+          && d.updatedAt == request.time;
+      }
+      allow get, list: if owner() && activeAdmin();
+      allow create, update: if owner() && activeAdmin() && validRegistration();
+      // A demoted/disabled owner can still remove their own stale registrations.
+      allow delete: if owner();
+    }
+
     function linkedAdmin(owner) {
       return activeAdmin() && linked(owner, request.auth.uid);
     }
@@ -210,6 +235,20 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      match /telegramTransactionReceipts/{transactionId} {
+        function transactionPath() {
+          return /databases/$(database)/documents/users/$(uid)/transactions/$(transactionId);
+        }
+        allow get: if owns(uid);
+        allow create: if owns(uid)
+          && transactionId.matches('^tg_[1-9][0-9]{0,15}_[1-9][0-9]{0,15}$')
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt == request.time
+          && exists(transactionPath()) && !existsAfter(transactionPath());
+        allow list, update, delete: if false;
+      }
+
       match /transactions/{transactionId} {
         function validCategory(allowArchived) {
           let d = request.resource.data;
@@ -294,6 +333,13 @@ service cloud.firestore {
             || (walletId in ['dana', 'gopay', 'ovo', 'shopeepay', 'linkaja'] && resource.data.type == 'ewallet'))
           && request.resource.data.active is bool
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']);
+
+        // A reset may zero the opening balance, but cannot also archive or edit wallet metadata.
+        allow update: if owns(uid)
+          && request.resource.data.openingBalance is int
+          && request.resource.data.openingBalance == 0
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['openingBalance'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasAll(['openingBalance']);
         allow delete: if false;
       }
     }

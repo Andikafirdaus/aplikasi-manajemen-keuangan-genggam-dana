@@ -88,6 +88,22 @@ class DefaultAuthRepositoryTest {
         assertEquals(0, backend.reads)
     }
 
+    @Test fun logoutAttemptsDeviceCleanupBeforeClearingAuthEvenWhenCleanupFails() = runTest {
+        val backend = FakeBackend()
+        val events = mutableListOf<String>()
+        val repo = DefaultAuthRepository(backend, beforeSignOut = {
+            assertFalse(backend.signedOut)
+            events += "device"
+            error("Offline")
+        }, onAuthorized = { events += "authorized" }) {
+            assertTrue(backend.signedOut)
+            events += "credential"
+        }
+        repo.restoreSession()
+        repo.signOut()
+        assertEquals(listOf("authorized", "device", "credential"), events)
+    }
+
     @Test fun logoutClearsFirebaseBeforeCredentialProvider() = runTest {
         val backend = FakeBackend()
         var cleared = false

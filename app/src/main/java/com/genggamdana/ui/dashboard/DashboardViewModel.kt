@@ -18,7 +18,8 @@ data class DashboardUiState(
     val snapshot: DashboardSnapshot? = null,
     val refreshing: Boolean = false,
     val synced: Boolean = false,
-    val error: Boolean = false
+    val error: Boolean = false,
+    val accessDenied: Boolean = false
 )
 
 class DashboardViewModel(private val repository: DashboardRepository) : ViewModel() {
@@ -53,10 +54,16 @@ class DashboardViewModel(private val repository: DashboardRepository) : ViewMode
         refresh = viewModelScope.launch {
             try {
                 withTimeout(30_000) { repository.refresh(uid) }
-                if (state.value.uid == uid) mutableState.update { it.copy(refreshing = false, synced = true) }
+                if (state.value.uid == uid) mutableState.update { it.copy(refreshing = false, synced = true, accessDenied = false) }
             } catch (failure: Exception) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-                if (state.value.uid == uid) mutableState.update { it.copy(refreshing = false, synced = false, error = true) }
+                val denied = if (failure is com.google.firebase.firestore.FirebaseFirestoreException) {
+                    failure.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                        failure.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.UNAUTHENTICATED
+                } else false
+                if (state.value.uid == uid) mutableState.update {
+                    it.copy(refreshing = false, synced = false, error = true, accessDenied = it.accessDenied || denied)
+                }
             }
         }
     }

@@ -22,7 +22,7 @@ import com.genggamdana.updates.UpdateCheckNotice
 import com.genggamdana.updates.UpdateUiState
 
 @Composable
-fun FoundationScreen(
+internal fun FoundationScreen(
     destination: MainDestination,
     modifier: Modifier = Modifier,
     onSignOut: () -> Unit = {},
@@ -32,75 +32,79 @@ fun FoundationScreen(
     isAdmin: Boolean = false,
     onAdminMode: () -> Unit = {},
     updateState: UpdateUiState = UpdateUiState(),
-    onCheckUpdate: () -> Unit = {}
+    onCheckUpdate: () -> Unit = {}, page: ProfilePage = ProfilePage.Profile, onPage: (ProfilePage) -> Unit = {}
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                horizontal = DanaSpacing.ScreenHorizontal,
-                vertical = DanaSpacing.Large
-            ),
-        verticalArrangement = Arrangement.spacedBy(DanaSpacing.Large)
-    ) {
-        Text(
-            text = stringResource(destination.labelRes),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.testTag("screen_title")
-        )
-        if (destination == MainDestination.Profile) {
-            Text("Mode Pribadi")
-            if (isAdmin) {
-                DanaPrimaryButton(text = "Masuk Mode Admin", onClick = onAdminMode,
-                    modifier = Modifier.fillMaxWidth().testTag("admin_mode_button"))
-            }
-            if (uid.isNotBlank()) {
-                com.genggamdana.ui.reminders.ExpenseReminderSection(uid)
-            }
-            DanaPrimaryButton(text = "Kelola Sumber Dana", onClick = onManageWallets,
-                modifier = Modifier.fillMaxWidth())
-            DanaPrimaryButton(text = stringResource(R.string.categories_manage), onClick = onManageCategories,
-                modifier = Modifier.fillMaxWidth())
-            DanaPrimaryButton(
-                text = if (updateState.manualChecking) stringResource(R.string.update_checking)
-                    else stringResource(R.string.update_check_button),
-                onClick = onCheckUpdate,
-                enabled = !updateState.busy && !updateState.manualChecking,
-                loading = updateState.manualChecking,
-                modifier = Modifier.fillMaxWidth().testTag("update_check_button")
-            )
-            val notice = when (updateState.notice) {
-                UpdateCheckNotice.UpToDate -> stringResource(R.string.update_up_to_date)
-                UpdateCheckNotice.Failed -> stringResource(R.string.update_check_failed)
-                else -> null
-            }
-            notice?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("update_check_message")
-                )
-            }
-            DanaPrimaryButton(
-                text = stringResource(R.string.auth_logout),
-                onClick = onSignOut,
-                modifier = Modifier.fillMaxWidth().testTag("logout_button")
-            )
+    val info = LocalAccountInfo.current
+    val name = info?.name?.takeIf { it.isNotBlank() } ?: info?.email?.substringBefore('@') ?: "Akun Google"
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val version = androidx.compose.runtime.remember(context) {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(DanaSpacing.ScreenHorizontal),
+        verticalArrangement = Arrangement.spacedBy(DanaSpacing.Medium)) {
+        val title = when (page) {
+            ProfilePage.Profile -> stringResource(destination.labelRes)
+            ProfilePage.Account -> "Akun Saya"
+            ProfilePage.Settings -> "Pengaturan"
+            ProfilePage.Notifications -> "Notifikasi"
+            ProfilePage.Updates -> "Pembaruan aplikasi"
+            ProfilePage.About -> "Tentang Genggam Dana"
+            ProfilePage.ManageData -> "Kelola data"
         }
-        DanaCard(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge
-            )
-            Text(
-                text = stringResource(R.string.foundation_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = DanaSpacing.Small)
-            )
+        Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.testTag("screen_title"))
+        when (page) {
+            ProfilePage.Profile, ProfilePage.Account -> {
+                DanaCard(Modifier.fillMaxWidth()) {
+                    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        AccountAvatar(name)
+                        Column(Modifier.padding(start = DanaSpacing.Medium)) {
+                            Text(name, style = MaterialTheme.typography.titleMedium)
+                            info?.email?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            Text(if (isAdmin) "Admin" else "Pengguna", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                if (page == ProfilePage.Account) DanaCard(Modifier.fillMaxWidth()) {
+                    Text("Metode masuk: Google")
+                    Text(if (info != null) "Status: Akun terhubung" else "Status: Informasi akun tidak tersedia")
+                } else {
+                    DanaCard(Modifier.fillMaxWidth()) {
+                        ProfileMenu("Akun Saya", R.drawable.ic_nav_profile, { onPage(ProfilePage.Account) })
+                        ProfileMenu("Sumber Dana", R.drawable.ic_logo_wallet, onManageWallets)
+                        ProfileMenu(stringResource(R.string.categories_manage), R.drawable.ic_nav_transactions, onManageCategories)
+                        ProfileMenu("Pengaturan", R.drawable.ic_nav_add, { onPage(ProfilePage.Settings) })
+                        if (isAdmin) ProfileMenu("Masuk Mode Admin", R.drawable.ic_nav_home, onAdminMode, "admin_mode_button")
+                        ProfileMenu("Keluar dari akun", R.drawable.ic_arrow_back, onSignOut, "logout_button", danger = true)
+                    }
+                    Text("Genggam Dana · $version", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            ProfilePage.Settings -> DanaCard(Modifier.fillMaxWidth()) {
+                ProfileMenu("Notifikasi", R.drawable.ic_nav_profile, { onPage(ProfilePage.Notifications) })
+                ManageDataMenu { onPage(ProfilePage.ManageData) }
+                ProfileMenu("Pembaruan aplikasi", R.drawable.ic_nav_add, { onPage(ProfilePage.Updates) })
+                ProfileMenu("Tentang Genggam Dana", R.drawable.ic_nav_home, { onPage(ProfilePage.About) })
+            }
+            ProfilePage.Notifications -> if (uid.isNotBlank()) {
+                if (isAdmin) com.genggamdana.notification.PartnerPushSection(uid)
+                com.genggamdana.ui.reminders.ExpenseReminderSection(uid)
+                MonthlyReminderSection(uid)
+            }
+            ProfilePage.Updates -> {
+                ProfileMenu(if (updateState.manualChecking) stringResource(R.string.update_checking) else stringResource(R.string.update_check_button),
+                    R.drawable.ic_nav_add, onCheckUpdate, "update_check_button", enabled = !updateState.busy && !updateState.manualChecking)
+                when (updateState.notice) {
+                    UpdateCheckNotice.UpToDate -> Text(stringResource(R.string.update_up_to_date), Modifier.testTag("update_check_message"))
+                    UpdateCheckNotice.Failed -> Text(stringResource(R.string.update_check_failed), Modifier.testTag("update_check_message"))
+                    else -> Unit
+                }
+            }
+            ProfilePage.ManageData -> Unit // Rendered separately by the personal navigation shell.
+            ProfilePage.About -> DanaCard(Modifier.fillMaxWidth()) {
+                Text("Genggam Dana", style = MaterialTheme.typography.titleLarge)
+                Text("Versi $version")
+                Text("Catat transaksi, kelola sumber dana, dan pantau arus kas dalam Rupiah.")
+            }
         }
     }
 }

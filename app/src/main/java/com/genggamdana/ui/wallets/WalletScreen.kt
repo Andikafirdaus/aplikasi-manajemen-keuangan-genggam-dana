@@ -7,20 +7,28 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.genggamdana.data.onboarding.*
-import com.genggamdana.ui.components.DanaCard
+import com.genggamdana.ui.components.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.genggamdana.ui.dashboard.DashboardUiState
 import com.genggamdana.ui.onboarding.OpeningBalanceField
 import com.genggamdana.ui.theme.DanaSpacing
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WalletScreen(state: WalletUiState, dashboard: DashboardUiState, vm: WalletViewModel?,
     onBack: () -> Unit, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     val snapshot = dashboard.snapshot
     val wallets = snapshot?.wallets.orEmpty()
     val enabled = vm != null && !state.busy && state.pending == null && !dashboard.refreshing
     Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(DanaSpacing.ScreenHorizontal),
         verticalArrangement = Arrangement.spacedBy(DanaSpacing.Medium)) {
-        Text("Kelola Sumber Dana", style = MaterialTheme.typography.headlineMedium)
+        SectionHeader("Sumber Dana", if (enabled && snapshot != null && !state.adding && state.archiveTarget == null) "Tambah" else null) { vm?.open() }
+        if (snapshot != null) DanaCard(Modifier.fillMaxWidth()) { Text("Total saldo"); Text(rupiah(snapshot.totals.overall), style = MaterialTheme.typography.headlineSmall); if (wallets.any { !it.active }) Text("Total termasuk saldo sumber dana arsip.", style = MaterialTheme.typography.bodySmall) }
+        if (dashboard.refreshing && snapshot == null) FinanceSkeleton(SkeletonLayout.History)
         if (dashboard.refreshing || state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (dashboard.error) Text("Data sumber dana mungkin belum terbaru. Muat ulang sebelum mengubahnya.", color = MaterialTheme.colorScheme.error)
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -38,35 +46,46 @@ fun WalletScreen(state: WalletUiState, dashboard: DashboardUiState, vm: WalletVi
                 Text("Pilih bank atau e-wallet yang belum dimiliki", style = MaterialTheme.typography.titleMedium)
                 val available = WalletCatalog.providers.filter { provider -> provider.type != WalletType.Cash && wallets.none { it.providerId == provider.id } }
                 if (available.isEmpty()) Text("Semua provider sudah dimiliki.")
-                available.forEach { provider ->
-                    Row {
-                        RadioButton(state.providerId == provider.id, onClick = { vm?.change(providerId = provider.id) }, enabled = enabled)
-                        Text(provider.name, Modifier.padding(top = DanaSpacing.Medium))
+                OutlinedButton(onClick = { query = ""; picking = true }, enabled = enabled && available.isNotEmpty()) {
+                    Text(state.providerId.takeIf { it.isNotEmpty() }?.let(::providerName) ?: "Pilih bank atau e-wallet")
+                }
+                if (picking) ModalBottomSheet(onDismissRequest = { picking = false }) {
+                    Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(DanaSpacing.Large)) {
+                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Cari provider") }, singleLine = true)
+                        val matches = available.filter { it.name.contains(query.trim(), ignoreCase = true) }
+                        if (matches.isEmpty()) DataNotice("Provider tidak ditemukan.")
+                        matches.groupBy { it.type }.forEach { (type, providers) ->
+                            Text(walletTypeLabel(type), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = DanaSpacing.Medium))
+                            providers.forEach { provider ->
+                                TextButton(onClick = { vm?.change(providerId = provider.id); picking = false }, modifier = Modifier.fillMaxWidth()) {
+                                    WalletLogo(provider.id); Text(provider.name, Modifier.weight(1f).padding(start = DanaSpacing.Small))
+                                }
+                            }
+                        }
                     }
                 }
                 if (wallets.any { !it.active }) Text("Provider yang diarsipkan sudah dimiliki. Gunakan Aktifkan kembali pada daftar Arsip di bawah.")
                 OpeningBalanceField(WalletProvider("opening_balance", "Saldo awal", WalletType.Cash), state.balance, enabled) { _, value -> vm?.change(balance = value) }
                 Text("Saldo awal menambah Total Saldo tanpa membuat transaksi pemasukan.")
-                Button(onClick = { vm?.save(snapshot) }, enabled = enabled && state.providerId.isNotEmpty()) { Text("Simpan") }
+                Button(onClick = { vm?.save(snapshot) }, enabled = enabled && state.providerId.isNotEmpty()) { Text("Simpan sumber dana") }
                 TextButton(onClick = { vm?.cancel() }, enabled = enabled) { Text("Batal") }
             }
-            else -> Button(onClick = { vm?.open() }, enabled = enabled && snapshot != null) { Text("Tambah sumber dana") }
+            else -> Unit
         }
-        listOf(true, false).forEach { active ->
-            Text(if (active) "Aktif" else "Arsip", style = MaterialTheme.typography.titleLarge)
-            val items = wallets.filter { it.active == active }
-            if (items.isEmpty()) Text(if (active) "Belum ada sumber dana aktif." else "Tidak ada sumber dana arsip.")
-            items.forEach { wallet ->
-                DanaCard(Modifier.fillMaxWidth()) {
-                    Text(WalletCatalog.providers.single { it.id == wallet.providerId }.name, style = MaterialTheme.typography.titleMedium)
-                    Text(when (wallet.type) { WalletType.Bank -> "Bank"; WalletType.Ewallet -> "E-wallet"; WalletType.Cash -> "Uang tunai" })
-                    Text(rupiah(requireNotNull(snapshot).walletBalance(wallet.providerId)), style = MaterialTheme.typography.titleLarge)
-                    Text(if (wallet.active) "Aktif" else "Arsip")
-                    if (wallet.type == WalletType.Cash) Text("Cash selalu aktif")
-                    else TextButton(onClick = {
-                        if (wallet.active) vm?.archive(wallet) else vm?.reactivate(wallet, snapshot)
-                    }, enabled = enabled) { Text(if (wallet.active) "Arsipkan" else "Aktifkan kembali") }
-                }
+        PrimaryTabRow(selectedTabIndex = tab) {
+            listOf("Aktif", "Arsip").forEachIndexed { index, label -> Tab(tab == index, { tab = index }, text = { Text(label) }) }
+        }
+        val shown = wallets.filter { it.active == (tab == 0) }
+        if (snapshot != null && shown.isEmpty()) DataNotice(if (tab == 0) "Belum ada sumber dana aktif." else "Tidak ada sumber dana arsip.")
+        if (snapshot != null && shown.isNotEmpty()) DanaCard(Modifier.fillMaxWidth()) {
+            shown.forEachIndexed { index, wallet ->
+                if (index > 0) HorizontalDivider()
+                WalletRow(wallet.providerId, snapshot.walletBalance(wallet.providerId), archived = !wallet.active,
+                    trailing = if (wallet.type == WalletType.Cash) null else {{
+                        MoreActions(enabled, listOf((if (wallet.active) "Arsipkan" else "Aktifkan kembali") to {
+                            if (wallet.active) vm?.archive(wallet) else vm?.reactivate(wallet, snapshot)
+                        }))
+                    }})
             }
         }
         OutlinedButton(onClick = onRefresh, enabled = !state.busy && state.pending == null && !dashboard.refreshing) { Text("Muat ulang sumber dana") }

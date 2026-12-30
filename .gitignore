@@ -18,3 +18,21 @@ local.properties
 
 # Firebase configuration is supplied locally; never commit it.
 /app/google-services.json
+
+# File konfigurasi pribadi
+.env
+.env.*
+!.env.example
+
+# File lokal dan dependency
+worktree/
+node_modules/
+*.log
+ui-emulator.xml
+
+# Signing keys
+*.jks
+*.keystore
+/emulator-*.err
+
+/apk-compat-check/

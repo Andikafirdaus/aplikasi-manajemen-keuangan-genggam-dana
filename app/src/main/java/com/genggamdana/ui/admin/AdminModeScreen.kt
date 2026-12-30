@@ -20,12 +20,7 @@ private val adminDestinations = listOf(MainDestination.Home, MainDestination.Tra
 
 @Composable
 fun AdminModeScreen(repository: AdminPartnerRepository, onPersonal: () -> Unit) {
-    val base = MaterialTheme.colorScheme
-    val dark = base.background == com.genggamdana.ui.theme.DarkBackground
-    val colors = if (dark) base.copy(background = Color(0xFF101827), surface = Color(0xFF1C293C)) else base
-    MaterialTheme(colorScheme = colors) {
-        AdminContent(repository, onPersonal)
-    }
+    AdminContent(repository, onPersonal)
 }
 
 @Composable
@@ -49,7 +44,7 @@ private fun AdminContent(repository: AdminPartnerRepository, onPersonal: () -> U
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("Mode Admin", style = MaterialTheme.typography.headlineMedium)
-                    TextButton(onClick = onPersonal, modifier = Modifier.testTag("admin_exit_button")) { Text("Keluar") }
+                    TextButton(onClick = onPersonal, modifier = Modifier.testTag("admin_exit_button")) { Text("Mode Pribadi") }
                 }
                 val status = when (state) {
                     AdminPartnerState.Connecting -> "Menghubungkan sinkronisasi…"
@@ -73,7 +68,13 @@ private fun AdminContent(repository: AdminPartnerRepository, onPersonal: () -> U
         if (ready == null) {
             Box(modifier.padding(16.dp), contentAlignment = Alignment.Center) {
                 when (state) {
-                    AdminPartnerState.Connecting, AdminPartnerState.Offline -> CircularProgressIndicator()
+                    AdminPartnerState.Connecting -> com.genggamdana.ui.components.FinanceSkeleton(
+                        when (tab) {
+                            MainDestination.Statistics -> com.genggamdana.ui.components.SkeletonLayout.Statistics
+                            MainDestination.Transactions -> com.genggamdana.ui.components.SkeletonLayout.History
+                            else -> com.genggamdana.ui.components.SkeletonLayout.Dashboard
+                        })
+                    AdminPartnerState.Offline -> com.genggamdana.ui.components.DataNotice("Data pasangan hanya tersedia setelah server mengonfirmasi akses.", retry = { attempt++ })
                     else -> OutlinedButton(onClick = { attempt++ }) { Text("Coba lagi") }
                 }
             }

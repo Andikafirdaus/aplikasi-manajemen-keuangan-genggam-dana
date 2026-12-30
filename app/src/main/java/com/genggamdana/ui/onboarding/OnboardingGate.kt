@@ -51,12 +51,16 @@ fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -
             }
             LaunchedEffect(uid) { dashboardVm.bind(uid) }
             val dashboard by dashboardVm.state.collectAsStateWithLifecycle()
+            val drafts = remember(context.applicationContext) {
+                com.genggamdana.data.transactions.LocalTransactionDraftStore(context.applicationContext)
+            }
             val transactionVm = remember(store, dashboardRepository, uid) {
                 ViewModelProvider(store, object : ViewModelProvider.Factory {
                     override fun <T : ViewModel> create(modelClass: Class<T>): T {
                         require(modelClass.isAssignableFrom(com.genggamdana.ui.transactions.TransactionViewModel::class.java))
                         @Suppress("UNCHECKED_CAST")
-                        return com.genggamdana.ui.transactions.TransactionViewModel(uid, dashboardRepository) as T
+                        return com.genggamdana.ui.transactions.TransactionViewModel(uid, dashboardRepository,
+                            drafts) as T
                     }
                 })[com.genggamdana.ui.transactions.TransactionViewModel::class.java]
             }
@@ -87,16 +91,48 @@ fun OnboardingGate(uid: String, repository: OnboardingRepository, onLogout: () -
                     }
                 })[com.genggamdana.ui.budgets.BudgetViewModel::class.java]
             }
-            GenggamDanaApp(isAuthenticated = true, onSignOut = logout, role = role,
-                budgetViewModel = budgetVm,
-                walletViewModel = walletVm,
-                categoryViewModel = categoryVm,
-                transactionViewModel = transactionVm,
-                dashboardState = if (dashboard.uid == uid) dashboard else com.genggamdana.ui.dashboard.DashboardUiState(),
-                onRefreshDashboard = dashboardVm::retry,
-                uid = uid,
-                openExpenseRequest = openExpenseRequest,
-                onConsumeOpenExpense = onConsumeOpenExpense, updateState = updateState, onCheckUpdate = onCheckUpdate)
+            val resetRepository = com.genggamdana.ui.screens.LocalFinancialResetRepository.current
+            val resetVm = resetRepository?.let { remote ->
+                remember(store, remote, uid) {
+                    ViewModelProvider(store, object : ViewModelProvider.Factory {
+                        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                            val reset = com.genggamdana.ui.screens.FinancialResetViewModel(uid, remote,
+                                localWritePending = {
+                                    transactionVm.state.value.let { it.busy || (it.pending != null && !it.refreshed) } ||
+                                        walletVm.state.value.let { it.busy || it.pending != null } ||
+                                        budgetVm.state.value.locked ||
+                                        categoryVm.state.value.let { it.busy || it.pending != null } ||
+                                        drafts.hasPendingSubmission(uid)
+                                }, journal = com.genggamdana.data.dashboard.LocalFinancialResetJournal(context.applicationContext),
+                                finishLocally = { owner ->
+                                    check(owner == uid && remote.currentUid() == owner)
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        check(remote.currentUid() == owner)
+                                        drafts.clear(owner)
+                                    }
+                                    dashboardRepository.refresh(owner)
+                                    dashboardRepository.refreshBudgets(owner)
+                                    check(remote.currentUid() == owner)
+                                    transactionVm.reset()
+                                    budgetVm.refresh()
+                                })
+                            return requireNotNull(modelClass.cast(reset))
+                        }
+                    })[com.genggamdana.ui.screens.FinancialResetViewModel::class.java]
+                }
+            }
+            CompositionLocalProvider(com.genggamdana.ui.screens.LocalFinancialResetViewModel provides resetVm) {
+                GenggamDanaApp(isAuthenticated = true, onSignOut = logout, role = role,
+                    budgetViewModel = budgetVm,
+                    walletViewModel = walletVm,
+                    categoryViewModel = categoryVm,
+                    transactionViewModel = transactionVm,
+                    dashboardState = if (dashboard.uid == uid) dashboard else com.genggamdana.ui.dashboard.DashboardUiState(),
+                    onRefreshDashboard = dashboardVm::retry,
+                    uid = uid,
+                    openExpenseRequest = openExpenseRequest,
+                    onConsumeOpenExpense = onConsumeOpenExpense, updateState = updateState, onCheckUpdate = onCheckUpdate)
+            }
         }
     } else {
         OnboardingScreen(state, vm::name, vm::toggle, vm::balance, vm::next, vm::back,

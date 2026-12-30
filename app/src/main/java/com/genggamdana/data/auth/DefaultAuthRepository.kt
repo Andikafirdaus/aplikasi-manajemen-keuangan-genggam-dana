@@ -7,6 +7,8 @@ import kotlinx.coroutines.withTimeout
 
 internal class DefaultAuthRepository(
     private val backend: AuthBackend,
+    private val beforeSignOut: suspend () -> Unit = {},
+    private val onAuthorized: (AuthorizedSession) -> Unit = {},
     private val credentialState: CredentialStateCleaner
 ) : AuthRepository {
     override suspend fun restoreSession(): AuthorizedSession? {
@@ -27,7 +29,7 @@ internal class DefaultAuthRepository(
                 if (!identity.emailVerified || email.isNullOrBlank()) {
                     throw AuthFailure(AuthError.AccessDenied)
                 }
-                authorize(identity, backend.readAllowedAccountFromServer(email))
+                authorize(identity, backend.readAllowedAccountFromServer(email)).also(onAuthorized)
             }
         } catch (failure: Exception) {
             // Never leave a Firebase-only session authorized after a failed server check.
@@ -40,8 +42,11 @@ internal class DefaultAuthRepository(
     }
 
     override suspend fun signOut() {
-        // Local Firebase state is cleared before waiting for the credential provider.
-        backend.signOut()
+        withContext(NonCancellable) {
+            // The integration has a bounded cleanup window; Firebase sign-out must always run.
+            try { beforeSignOut() } catch (_: Exception) { /* Best-effort remote cleanup. */ }
+            finally { backend.signOut() }
+        }
         try {
             withTimeout(10_000) { credentialState.clear() }
         } catch (failure: CancellationException) {

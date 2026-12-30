@@ -8,7 +8,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.TextButton
+import com.genggamdana.ui.statistics.cashFlowReport
+import com.genggamdana.ui.statistics.ReportContent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -29,13 +33,25 @@ import java.time.YearMonth
 
 @Composable
 internal fun AdminStatistics(data: AdminPartnerSnapshot, month: YearMonth, select: (YearMonth) -> Unit, modifier: Modifier) {
+    var recap by rememberSaveable(data.dashboard.uid) { mutableStateOf(false) }
+    var additional by rememberSaveable(data.dashboard.uid) { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(recap) { recap = false }
     val tx = data.dashboard.transactions
     val stats = remember(tx, month) { calculateMonthlyStatistics(tx, month) }
+    val report = remember(tx, month) { cashFlowReport(tx, month) }
+    val previous = remember(tx, month) { cashFlowReport(tx, month.minusMonths(1)) }
     val trend = remember(tx, month) { tx.adminTrend(month) }
     val scheme = MaterialTheme.colorScheme
     LazyColumn(modifier, contentPadding = adminPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Statistik keuangan", style = MaterialTheme.typography.titleLarge) }
+        item { com.genggamdana.ui.components.SectionHeader(if (recap) "Rekap pasangan" else "Statistik keuangan", if (recap) "Kembali" else "Rekap Bulanan") { recap = !recap } }
         item { AdminMonth(month, select) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ReportContent(report, previous, month, recap, admin = true, category = { adminCategory(data, "expense", it) })
+            }
+        }
+        if (!recap) item { TextButton(onClick = { additional = !additional }) { Text(if (additional) "Ringkas grafik tambahan" else "Lihat grafik tambahan") } }
+        if (additional && !recap) {
         item {
             DanaCard(Modifier.fillMaxWidth()) {
                 Text("Pemasukan vs pengeluaran", style = MaterialTheme.typography.titleMedium)
@@ -58,7 +74,7 @@ internal fun AdminStatistics(data: AdminPartnerSnapshot, month: YearMonth, selec
             DanaCard(Modifier.fillMaxWidth()) {
                 Text("Tren arus kas bersih", style = MaterialTheme.typography.titleMedium)
                 Text("Akumulasi harian • ${adminRupiah(stats.difference)}", style = MaterialTheme.typography.bodySmall)
-                Canvas(Modifier.fillMaxWidth().height(120.dp).padding(vertical = 12.dp).testTag("admin_line_chart")) {
+                Canvas(Modifier.fillMaxWidth().height(120.dp).padding(vertical = 12.dp).testTag("admin_cumulative_chart")) {
                     val low = trend.min().toDouble()
                     val high = trend.max().toDouble()
                     fun y(value: Double): Float = if (high == low) size.height / 2 else ((high - value) / (high - low)).toFloat() * size.height
@@ -77,6 +93,7 @@ internal fun AdminStatistics(data: AdminPartnerSnapshot, month: YearMonth, selec
             }
         }
         item { ExpenseDonut(data, stats.expensesByCategory, stats.expense) }
+        }
     }
 }
 

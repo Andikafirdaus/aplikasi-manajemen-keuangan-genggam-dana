@@ -26,11 +26,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.genggamdana.notification.*
+import com.genggamdana.ui.auth.AuthUiState
 import androidx.compose.ui.tooling.preview.Preview
 import com.genggamdana.ui.GenggamDanaApp
+import com.genggamdana.ui.LocalRecapOpen
+import com.genggamdana.ui.RecapOpen
+import com.genggamdana.ui.screens.AccountInfo
+import com.genggamdana.ui.screens.LocalAccountInfo
+import com.genggamdana.data.reminders.MonthlyRecapReminder
+import java.time.YearMonth
 import com.genggamdana.ui.theme.GenggamDanaTheme
 
 class MainActivity : ComponentActivity() {
+    private var partnerPushOpen by mutableStateOf<PartnerPushOpenRequest?>(null)
+    private var recapOpen by mutableStateOf<RecapOpen?>(null)
+    private var authorizedUid: String? = null
     private var openExpenseRequest by mutableStateOf(false)
     private lateinit var updateViewModel: UpdateViewModel
 
@@ -58,9 +70,39 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        PartnerPushRegistration.get(applicationContext).resume()
+        authorizedUid?.let { MonthlyRecapReminder.schedule(applicationContext, it) }
+    }
+
+    private fun readPartnerPush(intent: Intent?) {
+        if (intent?.action != PartnerPushContract.OPEN) return
+        val target = PartnerPushContract.target(intent.getStringExtra(PartnerPushContract.UID),
+            intent.getStringExtra(PartnerPushContract.REGISTRATION))
+        intent.action = null
+        intent.removeExtra(PartnerPushContract.UID)
+        intent.removeExtra(PartnerPushContract.REGISTRATION)
+        partnerPushOpen = target?.let { PartnerPushOpenRequest(it) { partnerPushOpen = null } }
+    }
+
+    private fun readRecap(intent: Intent?) {
+        if (intent?.action != MonthlyRecapReminder.ACTION) return
+        val uid = intent.getStringExtra(MonthlyRecapReminder.UID)
+        val month = runCatching { YearMonth.parse(intent.getStringExtra(MonthlyRecapReminder.MONTH)) }.getOrNull()
+        intent.action = null
+        intent.removeExtra(MonthlyRecapReminder.UID)
+        intent.removeExtra(MonthlyRecapReminder.MONTH)
+        if (!uid.isNullOrBlank() && month != null && month.year in 1..9999 && month < YearMonth.now(com.genggamdana.data.transactions.TransactionMath.jakarta)) {
+            recapOpen = RecapOpen(uid, month) { recapOpen = null }
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        readPartnerPush(intent)
+        readRecap(intent)
         if (intent.getBooleanExtra(com.genggamdana.data.reminders.ReminderScheduler.EXTRA_OPEN_EXPENSE, false)) {
             openExpenseRequest = true
         }
@@ -69,14 +111,22 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        readPartnerPush(intent)
+        readRecap(intent)
         openExpenseRequest = intent?.getBooleanExtra(
             com.genggamdana.data.reminders.ReminderScheduler.EXTRA_OPEN_EXPENSE, false
         ) == true
 
         val googleSignIn = GoogleSignInClient(applicationContext)
+        val pushRegistration = PartnerPushRegistration.get(applicationContext)
         val repository = DefaultAuthRepository(
             FirebaseAuthBackend(FirebaseAuth.getInstance(), FirebaseFirestore.getInstance()),
-            googleSignIn::clearCredentialState
+            beforeSignOut = {
+                FirebaseAuth.getInstance().currentUser?.uid?.let { MonthlyRecapReminder.cancel(applicationContext, it) }
+                pushRegistration.beforeSignOut()
+            },
+            onAuthorized = pushRegistration::bind,
+            credentialState = googleSignIn::clearCredentialState
         )
         val authViewModel = ViewModelProvider(this, AuthViewModel.Factory(repository))[AuthViewModel::class.java]
         updateViewModel = ViewModelProvider(this)[UpdateViewModel::class.java]
@@ -91,6 +141,8 @@ class MainActivity : ComponentActivity() {
             com.genggamdana.data.wallets.FirestoreWallets(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance()),
             com.genggamdana.data.budgets.FirestoreBudgets(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())
         )
+        val financialResetRepository = com.genggamdana.data.dashboard.FirestoreFinancialResetRepository(
+            FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())
         setContent {
             val state by authViewModel.state.collectAsStateWithLifecycle()
             val updateState by updateViewModel.state.collectAsStateWithLifecycle()
@@ -114,19 +166,43 @@ class MainActivity : ComponentActivity() {
                     updateViewModel.installerFailed()
                 }
             }
+            LaunchedEffect(state, partnerPushOpen) {
+                val request = partnerPushOpen ?: return@LaunchedEffect
+                when (val authState = state) {
+                    AuthUiState.CheckingSession -> Unit
+                    is AuthUiState.Authorized -> if (authState.session.uid != request.target.uid) request.consume()
+                    else -> request.consume()
+                }
+            }
+            val sessionUid = (state as? AuthUiState.Authorized)?.session?.uid
+            LaunchedEffect(state, recapOpen) {
+                val request = recapOpen
+                if (request != null && state != AuthUiState.CheckingSession && sessionUid != request.uid) request.consume()
+            }
+            LaunchedEffect(sessionUid) {
+                authorizedUid = sessionUid
+                if (sessionUid != null) MonthlyRecapReminder.schedule(applicationContext, sessionUid)
+            }
+            val account = FirebaseAuth.getInstance().currentUser?.takeIf { it.uid == sessionUid }?.let {
+                AccountInfo(it.displayName, it.email, it.photoUrl?.toString())
+            }
             GenggamDanaTheme {
-                AuthRoot(
-                    state = state,
-                    onGoogleSignIn = {
-                        authViewModel.signIn { googleSignIn.getIdToken(this@MainActivity) }
-                    },
-                    onSignOut = authViewModel::signOut,
-                    onboardingRepository = onboardingRepository,
-                    dashboardRepository = dashboardRepository,
-                    openExpenseRequest = openExpenseRequest,
-                    onConsumeOpenExpense = { openExpenseRequest = false },
-                    updateState = updateState, onCheckUpdate = updateViewModel::checkForUpdate
-                )
+                CompositionLocalProvider(LocalPartnerPush provides pushRegistration, LocalPartnerPushOpen provides partnerPushOpen,
+                    LocalAccountInfo provides account, LocalRecapOpen provides recapOpen,
+                    com.genggamdana.ui.screens.LocalFinancialResetRepository provides financialResetRepository) {
+                    AuthRoot(
+                        state = state,
+                        onGoogleSignIn = {
+                            authViewModel.signIn { googleSignIn.getIdToken(this@MainActivity) }
+                        },
+                        onSignOut = authViewModel::signOut,
+                        onboardingRepository = onboardingRepository,
+                        dashboardRepository = dashboardRepository,
+                        openExpenseRequest = openExpenseRequest,
+                        onConsumeOpenExpense = { openExpenseRequest = false },
+                        updateState = updateState, onCheckUpdate = updateViewModel::checkForUpdate
+                    )
+                }
                 UpdateDialog(
                     state = updateState,
                     onDismiss = updateViewModel::dismiss,

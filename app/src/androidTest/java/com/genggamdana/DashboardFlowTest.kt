@@ -38,7 +38,7 @@ class DashboardFlowTest {
         rule.onNodeWithTag("balance_bca").performScrollTo().performTextReplacement("345000")
         rule.onNodeWithTag("balance_cash").performScrollTo().performTextReplacement("12000")
         next(); next()
-        rule.onNodeWithTag("dashboard_name").assertTextEquals("Halo, Andika")
+        rule.onNodeWithTag("dashboard_name").assertTextEquals("Halo, Andika!")
         rule.onNodeWithTag("dashboard_total").assertTextEquals("Rp 357.000")
         rule.onNodeWithTag("dashboard_digital").assertTextEquals("Rp 345.000")
         rule.onNodeWithTag("dashboard_cash").assertTextEquals("Rp 12.000")
@@ -49,7 +49,7 @@ class DashboardFlowTest {
         rule.runOnIdle { auth.value = AuthUiState.Authorized(AuthorizedSession("first", AccountRole.User)) }
         rule.onNodeWithTag("dashboard_total").assertTextEquals("Rp 357.000")
         rule.onNodeWithTag("nav_Profile").performClick()
-        rule.onNodeWithTag("logout_button").performClick()
+        rule.onNodeWithTag("logout_button").performScrollTo().performClick()
         rule.onNodeWithTag("login_title").assertIsDisplayed()
         rule.onNodeWithTag("dashboard_total").assertDoesNotExist()
     }

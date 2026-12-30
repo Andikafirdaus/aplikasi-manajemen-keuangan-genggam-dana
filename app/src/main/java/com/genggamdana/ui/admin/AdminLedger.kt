@@ -25,7 +25,7 @@ import com.genggamdana.data.onboarding.WalletCatalog
 import com.genggamdana.data.onboarding.rupiah
 import com.genggamdana.data.transactions.ManualTransaction
 import com.genggamdana.data.transactions.TransactionCategories
-import com.genggamdana.ui.components.DanaCard
+import com.genggamdana.ui.components.*
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -37,26 +37,14 @@ internal val adminPadding = PaddingValues(16.dp)
 
 @Composable
 internal fun AdminMonth(month: YearMonth, select: (YearMonth) -> Unit) {
-    DanaCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { select(month.minusMonths(1)) }, enabled = month > YearMonth.of(1, 1),
-                modifier = Modifier.testTag("admin_previous_month").semantics { contentDescription = "Bulan sebelumnya" }) {
-                Text("‹", style = MaterialTheme.typography.headlineMedium)
-            }
-            Text(month.format(monthFormat), style = MaterialTheme.typography.titleMedium)
-            IconButton(onClick = { select(month.plusMonths(1)) }, enabled = month < YearMonth.of(9999, 12),
-                modifier = Modifier.testTag("admin_next_month").semantics { contentDescription = "Bulan berikutnya" }) {
-                Text("›", style = MaterialTheme.typography.headlineMedium)
-            }
-        }
-    }
+    MonthSelector(month, select, tag = "admin", latest = YearMonth.of(9999, 12))
 }
 
 internal fun walletName(id: String) = WalletCatalog.providers.firstOrNull { it.id == id }?.name ?: id
 
 @Composable
 internal fun adminCategory(data: AdminPartnerSnapshot, type: String, id: String): String =
-    if (type == "transfer") "Transfer" else TransactionCategories.forType(type)[id]?.let { stringResource(it) }
+    if (type == "transfer") "Pindah Saldo" else TransactionCategories.forType(type)[id]?.let { stringResource(it) }
         ?: data.categoryNames[id] ?: stringResource(R.string.categories_unknown)
 
 @Composable
@@ -80,26 +68,8 @@ internal fun AdminRow(icon: String, title: String, subtitle: String, amount: Str
 }
 
 @Composable
-internal fun AdminTransaction(data: AdminPartnerSnapshot, tx: ManualTransaction) {
-    val symbol = when (tx.categoryId) {
-        "salary", "bonus" -> "↙"
-        "gift" -> "🎁"
-        "food" -> "🍴"
-        "transport" -> "🚗"
-        "shopping" -> "🛍"
-        "bills" -> "▤"
-        "health" -> "✚"
-        else -> if (tx.type == "transfer") "⇄" else "●"
-    }
-    val color = when (tx.type) {
-        "income" -> MaterialTheme.colorScheme.tertiary
-        "expense" -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    val sign = when (tx.type) { "income" -> "+"; "expense" -> "−"; else -> "" }
-    val route = walletName(tx.walletId) + (tx.destinationWalletId?.let { " → ${walletName(it)}" } ?: "")
-    AdminRow(symbol, adminCategory(data, tx.type, tx.categoryId), route, sign + rupiah(tx.amount),
-        Modifier.testTag("admin_transaction_row"), color)
+internal fun AdminTransaction(data: AdminPartnerSnapshot, tx: ManualTransaction, showDate: Boolean = true) {
+    TransactionRow(tx, adminCategory(data, tx.type, tx.categoryId), Modifier.testTag("admin_transaction_row"), showDate = showDate)
 }
 
 @Composable
@@ -109,14 +79,14 @@ internal fun AdminHistory(data: AdminPartnerSnapshot, month: YearMonth, select: 
     LazyColumn(modifier, contentPadding = adminPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text("Riwayat transaksi", style = MaterialTheme.typography.titleLarge) }
         item { AdminMonth(month, select) }
-        item { AdminFilter("Tipe transaksi", listOf("" to "Semua tipe", "income" to "Pemasukan", "expense" to "Pengeluaran", "transfer" to "Transfer"), type, setType) }
+        item { AdminFilter("Tipe transaksi", listOf("" to "Semua tipe", "income" to "Pemasukan", "expense" to "Pengeluaran", "transfer" to "Pindah Saldo"), type, setType) }
         item { AdminFilter("Sumber dana", listOf("" to "Semua sumber") + data.dashboard.wallets.map {
             it.providerId to (walletName(it.providerId) + if (it.active) "" else " (Arsip)")
         }, wallet, setWallet) }
         if (rows.isEmpty()) item { Text("Tidak ada transaksi untuk filter ini.") }
         rows.forEach { (day, transactions) ->
             item(key = "day_$day") { Text(day.format(dateFormat), style = MaterialTheme.typography.titleSmall) }
-            items(transactions, key = { "tx_${it.transactionId}" }) { AdminTransaction(data, it) }
+            items(transactions, key = { "tx_${it.transactionId}" }) { AdminTransaction(data, it, showDate = false); HorizontalDivider() }
         }
     }
 }
@@ -125,8 +95,8 @@ internal fun AdminHistory(data: AdminPartnerSnapshot, month: YearMonth, select: 
 private fun AdminFilter(label: String, options: List<Pair<String, String>>, selected: String, select: (String) -> Unit) {
     Column {
         Text(label, style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (id, name) -> FilterChip(selected == id, { select(id) }, { Text(name) }) }
-        }
+        com.genggamdana.ui.transactions.FormDropdown(options.firstOrNull { it.first == selected }?.second ?: options.first().second,
+            options, enabled = true, selectedId = selected,
+            leading = if (label == "Sumber dana") {{ WalletLogo(it) }} else null, onSelect = select)
     }
 }

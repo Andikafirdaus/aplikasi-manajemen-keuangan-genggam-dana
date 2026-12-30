@@ -152,7 +152,7 @@ fun ReceiptScanSection(enabled: Boolean, onApply: (Long?, LocalDate?, String?) -
                         waiting = false; clearCamera()
                         message = "Kamera tidak tersedia atau tidak dapat dibuka. Gunakan galeri atau isi manual."
                     }
-                }) { Text("Ambil Foto") }
+                }) { Text("Kamera") }
                 OutlinedButton(modifier = Modifier.weight(1f), enabled = enabled && !busy, onClick = {
                     suggestion = null; releasePhoto(); message = null
                     try {
@@ -162,7 +162,7 @@ fun ReceiptScanSection(enabled: Boolean, onApply: (Long?, LocalDate?, String?) -
                         waiting = false
                         message = "Galeri tidak dapat dibuka. Anda tetap bisa mengisi manual."
                     }
-                }) { Text("Pilih dari Galeri") }
+                }) { Text("Galeri") }
             }
             if (busy) {
                 processedBitmap?.let { ReceiptPhotoPreview(it, height = 120.dp) }

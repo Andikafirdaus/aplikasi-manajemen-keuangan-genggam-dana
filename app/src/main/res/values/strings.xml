@@ -5,6 +5,13 @@
     <string name="nav_add">Tambah</string>
     <string name="nav_statistics">Statistik</string>
     <string name="nav_profile">Profil</string>
+    <string name="partner_push_title">Notifikasi transaksi pasangan</string>
+    <string name="partner_push_description">Terima pemberitahuan di perangkat ini tanpa menampilkan detail transaksi.</string>
+    <string name="partner_push_generic">Ada pembaruan. Buka aplikasi untuk melihatnya.</string>
+    <string name="partner_push_permission">Izinkan notifikasi di pengaturan perangkat untuk mengaktifkan fitur ini.</string>
+    <string name="partner_push_syncing">Menyinkronkan pengaturan perangkat…</string>
+    <string name="partner_push_error">Sinkronisasi belum berhasil. Periksa koneksi dan izin notifikasi.</string>
+    <string name="partner_push_retry">Coba lagi</string>
     <string name="foundation_description">Fondasi antarmuka siap. Fitur halaman ini akan dibangun pada tahap berikutnya.</string>
     <string name="login_subtitle">Kelola keuanganmu dengan lebih mudah.</string>
     <string name="login_google_button">Masuk dengan Google</string>

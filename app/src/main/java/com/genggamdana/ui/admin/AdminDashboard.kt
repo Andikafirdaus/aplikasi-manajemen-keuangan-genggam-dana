@@ -15,7 +15,7 @@ import com.genggamdana.data.admin.AdminPartnerSnapshot
 import com.genggamdana.data.admin.adminHistory
 import com.genggamdana.data.onboarding.WalletType
 import com.genggamdana.data.onboarding.rupiah
-import com.genggamdana.ui.components.DanaCard
+import com.genggamdana.ui.components.*
 import com.genggamdana.ui.statistics.calculateMonthlyStatistics
 import java.math.BigInteger
 import java.text.NumberFormat
@@ -32,7 +32,7 @@ internal fun AdminDashboard(data: AdminPartnerSnapshot, month: YearMonth, select
     val recent = remember(snapshot, month) { snapshot.transactions.adminHistory(month).take(3) }
     LazyColumn(modifier, contentPadding = adminPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Color(0xFF254161), contentColor = Color.White) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Color(0xFF14273E), contentColor = Color.White) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Total saldo pasangan", style = MaterialTheme.typography.labelLarge)
                     Text(rupiah(totals.overall), Modifier.testTag("admin_balance_total"), style = MaterialTheme.typography.headlineLarge)
@@ -52,9 +52,8 @@ internal fun AdminDashboard(data: AdminPartnerSnapshot, month: YearMonth, select
         }
         item { Text("Sumber dana", style = MaterialTheme.typography.titleLarge) }
         items(snapshot.wallets.sortedWith(compareBy({ !it.active }, { it.type != WalletType.Cash }, { walletName(it.providerId) })), key = { it.providerId }) { wallet ->
-            val type = when (wallet.type) { WalletType.Bank -> "Bank"; WalletType.Ewallet -> "E-wallet"; WalletType.Cash -> "Uang tunai" }
-            AdminRow("", walletName(wallet.providerId), type + if (wallet.active) "" else " • Arsip",
-                rupiah(balances.getValue(wallet.providerId)), walletIcon = true)
+            WalletRow(wallet.providerId, balances.getValue(wallet.providerId), archived = !wallet.active)
+            HorizontalDivider()
         }
         item { AdminMonth(month, select) }
         item {
